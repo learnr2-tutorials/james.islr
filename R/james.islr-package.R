@@ -1,0 +1,23 @@
+#' Tutorials for An Introduction to Statistical Learning
+#'
+#' A collection of interactive tutorials, one per chapter, accompanying
+#' *An Introduction to Statistical Learning, with Applications in R* by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani.
+#' Tutorials are built with the learnr2 package: Quarto documents rendered to
+#' static web pages. Students do the work in their own `analysis.qmd`, using
+#' AI, and submit evidence of each step.
+#'
+#' @description
+#' The james.islr package provides interactive tutorials on statistical learning: regression, classification, resampling, regularization, nonlinear models, trees, support vector machines, deep learning, survival analysis, unsupervised learning, and multiple testing.
+#'
+#' @section Tutorials:
+#' \itemize{
+#' }
+#'
+#' @section Running Tutorials:
+#' To run a tutorial, use:
+#' \code{learnr2::run_tutorial(name = "tutorial_name", package = "james.islr")}
+#'
+#' @importFrom learnr2 question
+#'
+#' @keywords internal
+"_PACKAGE"

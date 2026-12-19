@@ -1,0 +1,32 @@
+Package: james.islr
+Title: Tutorials for An Introduction to Statistical Learning
+Version: 0.0.0.9000
+Authors@R:
+    c(
+    person(given = "David",
+           family = "Kane",
+           role = c("aut", "cre", "cph"),
+           email = "dave.kane@gmail.com",
+           comment = c(ORCID = "0000-0002-6660-3934")))
+Description: Collection of tutorials, one per chapter, accompanying 'An
+    Introduction to Statistical Learning, with Applications in R' by Gareth
+    James, Daniela Witten, Trevor Hastie and Robert Tibshirani. Students
+    work through each chapter's ideas in R, using AI to build an analysis in
+    their own Quarto document. Built with the 'learnr2' package: each
+    tutorial is a Quarto document rendered to a static web page.
+Depends: R (>= 4.2.0)
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Config/testthat/edition: 3
+BugReports: https://github.com/learnr2-tutorials/james.islr/issues
+URL: https://learnr2-tutorials.github.io/james.islr/, https://github.com/learnr2-tutorials/james.islr
+Imports:
+    learnr2
+Suggests:
+    knitr,
+    quarto,
+    testthat
+SystemRequirements: Quarto command line tool
+    (https://github.com/quarto-dev/quarto-cli).

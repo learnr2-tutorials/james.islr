@@ -1,0 +1,14 @@
+james.islr itself is released under the MIT license; see the LICENSE file.
+Copyright (c) 2026 james.islr authors.
+
+The tutorials accompany a third-party work:
+
+----------------------------------------------------------------------------
+An Introduction to Statistical Learning, with Applications in R (2nd edition, 2021)
+  Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani
+  https://www.statlearning.com
+  License: All rights reserved (Springer). The authors offer a free PDF on the book's site.
+
+  The tutorials restate the book's ideas in their own words. They copy no
+  text, code, or figures from it, beyond short quotations, each in
+  quotation marks and attributed.
