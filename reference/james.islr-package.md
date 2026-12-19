@@ -16,6 +16,10 @@ and submit evidence of each step.
 
 ## Tutorials
 
+- **Introduction** (introduction): Chapter 1 — supervised and
+  unsupervised learning, regression and classification, notation, the
+  Wage and Smarket data
+
 ## Running Tutorials
 
 To run a tutorial, use:
