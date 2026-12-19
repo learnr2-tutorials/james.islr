@@ -63,8 +63,7 @@ Each chapter's tutorial:
 
 ## What this package sets
 
-- **Reference tutorial:** `inst/tutorials/introduction/`, once written. Copy its
-  patterns.
+- **Reference tutorial:** `inst/tutorials/introduction/`. Copy its patterns.
 - **Students arrive** having done the *Whole game* tutorials of [**wickham.r4ds**](https://github.com/learnr2-tutorials/wickham.r4ds) (Chapters 1 to 8) and the regression tutorials of [**ismay.moderndive**](https://github.com/learnr2-tutorials/ismay.moderndive), or the equivalent.
 - **The book's labs are R, but we write our own code.** Lab code is part of the
   book's text, so it is not copied either. Our answers follow the shared code style
@@ -95,6 +94,49 @@ Each chapter's tutorial:
   the first tutorial that uses it; a later tutorial downloads it from there and
   copies it in at render, as `think.stats` does (guide §6, *Data handling*).
 - **The book's exercises** are not ours (guide §7, *Not its exercises*).
+
+## Patterns from the reference tutorial
+
+- **Book link.** The book has no chapter pages, so the Introduction's first sentence
+  names the chapter in prose: `This tutorial covers Chapter N, "Title," of
+  [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com)
+  (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert
+  Tibshirani.` The Summary repeats it in the past tense. There is no
+  acknowledgment paragraph.
+- **Help pages.** One exercise per dataset: "In the R Terminal, run
+  `?ISLR2::Wage`. Copy and paste the Description and the Source sections." Our
+  answer is an `{.output}` block. The knowledge drop adds what the page leaves out
+  (units, dates).
+- **Printing data.** ISLR2 datasets are plain data frames, so an answer that prints
+  rows starts with `as_tibble()`.
+- **Libraries.** One Introduction chunk loads **tidyverse** and **ISLR2**; ISLR2's
+  first mention links its CRAN page.
+- **Notation.** Knowledge drops carry the book's notation in LaTeX, tied to the
+  student's own output: $n$, $p$, $x_{ij}$, $x_i$, $\mathbf{X}$, $\mathbf{y}$, bold
+  for vectors of length $n$ and for matrices.
+- **Leakage.** Name it whenever a column is the outcome in disguise (`logwage`,
+  `Today`).
+- **Units.** Wage is in thousands of dollars: axes use
+  `scales::label_dollar(scale = 1000)`, and prose writes dollars in full.
+- **`geom_smooth()` message.** The exercise that adds the curve shows the message
+  and explains it; the finishing exercise tells the student to add
+  `#| message: false`.
+- **Topic order.** Print, help page, odd column, summary, counts, rough plot,
+  finished plot.
+- **Labels.** `## Student Information` (`student-information-1`) and
+  `your-answers-1/2`, as in walker.census.
+
+## Discoveries already made
+
+A later tutorial must end its topics on findings not listed here. Add each
+tutorial's findings when it is pushed.
+
+- **Chapter 1.** Wage: average wage levels off between ages 40 and 60; 79 men form
+  a separate band above $250,000 (gap from $227,459 to $256,400), 45 of them with
+  advanced degrees. Smarket: the S&P 500 rose 56.0% of the time after a down day
+  and 48.0% after an up day, in all five years; 2005 had 56.0% up days. NCI60
+  appears only in a drop. Chapter 4 may still fit and compare classifiers on
+  Smarket, and Chapter 7 may still fit models to the age curve.
 
 ## Departures from the guide
 

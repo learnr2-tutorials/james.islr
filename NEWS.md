@@ -1,4 +1,7 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 1, *Introduction* (`introduction`), the
+  package's reference tutorial.
+
 * First version: the package, its tests, and its project guide, with one
   tutorial planned for each chapter of *An Introduction to Statistical Learning, with Applications in R*.

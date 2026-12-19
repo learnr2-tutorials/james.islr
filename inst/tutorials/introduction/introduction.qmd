@@ -1,0 +1,1023 @@
+---
+title: "Introduction"
+subtitle: "Supervised and unsupervised learning, regression and classification, the book's notation, and two of its datasets: wages and the stock market."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 1
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 1, "Introduction," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how the book sorts statistical learning into supervised and unsupervised problems, how it tells regression from classification, and how its notation names observations, predictors, and outputs, while exploring two of the chapter's datasets: the wages of 3,000 men and five years of the stock market.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `introduction`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Introduction"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named introduction. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Introduction\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+The book defines statistical learning as a large toolkit for making sense of data, and splits it in two. *Supervised* learning uses inputs to predict an output that we can check our predictions against, while *unsupervised* learning looks for structure among the inputs when there is no output at all.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)** and **[ISLR2](https://cran.r-project.org/package=ISLR2)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse and ISLR2, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+```
+
+###
+
+**ISLR2** is the book's own package: it holds every dataset the labs and exercises use, except `USArrests`, which comes with R. The chapter opens with three of them, `Wage`, `Smarket`, and `NCI60`, and this tutorial explores the first two.
+
+## Wage data
+
+`Wage` records the annual wage of 3,000 men, along with their age, education, and other traits. The book uses it as its first example of a supervised problem: predict a man's wage from the rest of what we know about him.
+
+### Exercise 1
+
+Add a chunk that prints `Wage` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints Wage as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-1-answer
+#| echo: true
+Wage |>
+  as_tibble()
+```
+
+###
+
+**ISLR2** stores its datasets as plain data frames, which print every one of their rows, so converting to a tibble keeps the page to ten. The book writes $n$ for the number of observations and $p$ for the number of variables, and here $n = 3{,}000$ men and, counting every column as the book does, $p = 11$.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Wage`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: wage-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Wage. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Wage and other data for a group of 3000 male workers in the
+     Mid-Atlantic region.
+
+Source:
+
+     Data was manually assembled by Steve Miller, of Inquidia
+     Consulting (formerly Open BI). From the March 2011 Supplement to
+     Current Population Survey data.
+
+     <https://www.re3data.org/repository/r3d100011860>
+```
+
+###
+
+The [Current Population Survey](https://www.census.gov/programs-surveys/cps.html) is a monthly survey of US households run by the Census Bureau and the Bureau of Labor Statistics. The help page names its March 2011 supplement, yet `year` runs from 2003 to 2009, a mismatch it does not explain.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the men in each `region`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the men in each region. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-3-answer
+#| echo: true
+Wage |>
+  count(region)
+```
+
+###
+
+All 3,000 men live in the Middle Atlantic region, although the factor has nine levels, one for each region of the country. In the book's notation, $x_{ij}$ is the value of variable $j$ for observation $i$, and since `region` is the sixth column, $x_{i6}$ is the same for every man, so it cannot help tell one man's wage from another's.
+
+### Exercise 4
+
+Replace the code in that chunk so that it adds a column holding the natural log of `wage`, and shows that column beside `wage` and `logwage`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it adds a column holding the natural log of wage, and shows that column beside wage and logwage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-4-answer
+#| echo: true
+Wage |>
+  as_tibble() |>
+  mutate(log_wage = log(wage)) |>
+  select(wage, logwage, log_wage)
+```
+
+###
+
+`logwage` is `wage` on a log scale, so both are the output, which the book calls $y_i$ for observation $i$ and collects as the vector $\mathbf{y}$. A model handed `logwage` as a predictor would "predict" wage perfectly and learn nothing, so of the book's 11 variables, at most 9 are inputs, and one of those, `region`, never varies.
+
+### Exercise 5
+
+Replace the code in that chunk so that it shows summary statistics for `wage`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows summary statistics for wage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-5-answer
+#| echo: true
+Wage |>
+  select(wage) |>
+  summary()
+```
+
+###
+
+The help page gives no units, but `wage` is in thousands of dollars a year: the median man earned about \$104,920, and the highest wage is \$318,340. Because the output is a number, predicting it is what the book calls a *regression* problem.
+
+### Exercise 6
+
+Replace the code in that chunk so that it makes a histogram of `wage`, with bars about \$5,000 wide. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: wage-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a histogram of wage, with bars about $5,000 wide. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-6-answer
+#| echo: true
+#| fig-alt: "Histogram of wage, in thousands of dollars, on the x-axis. Most wages fall between about 50 and 200, with a peak near 100 to 120, and a small separate cluster of bars sits between about 255 and 320, after a gap with no bars."
+Wage |>
+  ggplot(aes(x = wage)) +
+  geom_histogram(binwidth = 5)
+```
+
+###
+
+Most wages fall between \$50,000 and \$200,000, but a small, separate cluster sits near \$275,000. No man earns between \$227,459 and \$256,400, a gap the summary statistics could not show.
+
+### Exercise 7
+
+Replace the code in that chunk so that it counts how many men earn more than \$250,000 and how many do not. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts how many men earn more than $250,000 and how many do not. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-7-answer
+#| echo: true
+Wage |>
+  count(wage > 250)
+```
+
+###
+
+The cluster holds 79 men, 2.6% of the 3,000. The gap below it suggests these wages were recorded differently from the rest, so treat them with care before fitting a model.
+
+### Exercise 8
+
+Replace the code in that chunk so that it counts the men who earn more than \$250,000 at each level of `education`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the men who earn more than $250,000 at each level of education. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-8-answer
+#| echo: true
+Wage |>
+  filter(wage > 250) |>
+  count(education)
+```
+
+###
+
+Of the 79 men, 45 hold an advanced degree and 22 a college degree, and none lacks a high-school diploma. Advanced degrees are rare in the data as a whole, so this group is far from a random slice of it.
+
+### Exercise 9
+
+Replace the code in that chunk so that it shows the average wage and the number of men at each level of `education`, for all 3,000 men. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the average wage and the number of men at each level of education, for all 3,000 men. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-9-answer
+#| echo: true
+Wage |>
+  summarize(mean_wage = mean(wage), n = n(), .by = education) |>
+  arrange(education)
+```
+
+###
+
+Only 426 of the 3,000 men hold an advanced degree, yet they make up 45 of the 79 top earners. The average wage rises at every step of education, from \$84,104 without a diploma to \$150,918 with an advanced degree, nearly 1.8 times as much.
+
+### Exercise 10
+
+Replace the code in that chunk so that it shows the average wage in each `year`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: wage-data-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the average wage in each year. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-10-answer
+#| echo: true
+Wage |>
+  summarize(mean_wage = mean(wage), .by = year) |>
+  arrange(year)
+```
+
+###
+
+The average wage rose by about \$9,800, from \$106,198 in 2003 to \$115,972 in 2009, roughly the \$10,000 rise the chapter reports. That is small beside the spread of wages in any one year: the standard deviation of `wage` is about \$41,700.
+
+### Exercise 11
+
+Replace the code in that chunk so that it makes a scatter plot of `wage` against `age`, with partly transparent points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: wage-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of wage against age, with partly transparent points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-11-answer
+#| echo: true
+#| fig-alt: "Scatterplot of wage, on the y-axis, against age, on the x-axis, for 3,000 men. Most points lie between 50 and 200 at every age from 18 to 80, and a separate horizontal band of points sits between about 255 and 320 for ages from the mid-20s to the mid-60s."
+Wage |>
+  ggplot(aes(x = age, y = wage)) +
+  geom_point(alpha = 0.3)
+```
+
+###
+
+The top earners form a horizontal band across most ages, not a group of older men. At any single age, wages spread from under \$50,000 to over \$200,000, so age alone predicts one man's wage poorly.
+
+### Exercise 12
+
+Add a smooth curve to the plot that shows the average wage at each age. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: wage-data-12
+#| echo: false
+learnr2::question(
+  "Add a smooth curve to the plot that shows the average wage at each age. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-12-answer
+#| echo: true
+#| fig-alt: "Scatterplot of wage against age with a smooth blue curve and a gray band around it. The curve rises from about 60 at age 18 to about 120 near age 40, stays flat until about 60, and then falls to about 90 at age 80."
+Wage |>
+  ggplot(aes(x = age, y = wage)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth()
+```
+
+###
+
+The curve rises until about 40, holds steady until about 60, and then falls, the pattern the chapter describes. The message above the plot names the method, `gam`, a generalized additive model, one of the flexible curves the book covers in Chapter 7.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Color the men who earn more than \$250,000 differently from the rest, and show wages as dollars, so that 100 reads \$100,000. Add a title, axis labels, a legend with readable labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with `#| message: false`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: wage-data-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Color the men who earn more than $250,000 differently from the rest, and show wages as dollars, so that 100 reads $100,000. Add a title, axis labels, a legend with readable labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with #| message: false. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: wage-data-13-answer
+#| echo: true
+#| message: false
+#| fig-alt: "Scatterplot of annual wage, from about $20,000 to $320,000, against age, from 18 to 80, with a black smooth curve of the average. Average wage levels off between about 40 and 60, while 79 men, in a second color, form a separate band above $250,000."
+Wage |>
+  mutate(
+    group = if_else(wage > 250, "Above $250,000", "$250,000 or less")
+  ) |>
+  ggplot(aes(x = age, y = wage)) +
+  geom_point(aes(color = group), alpha = 0.3) +
+  geom_smooth(color = "black") +
+  scale_y_continuous(labels = scales::label_dollar(scale = 1000)) +
+  theme_minimal() +
+  labs(
+    title = "Wage by Age for Men in the Mid-Atlantic Region",
+    subtitle = "Average wage levels off from 40 to 60, while 79 men form a separate\nband above $250,000",
+    x = "Age",
+    y = "Annual wage",
+    color = NULL,
+    caption = "Source: ISLR2 Wage data, from the Current Population Survey, 2003-2009"
+  )
+```
+
+###
+
+The curve still runs through every point, including the 79 men in the top band, who pull it up a little at the ages where they sit. Whether those men belong in a model of wage is a choice to make, and state, before fitting one.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Plot wage by age
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: wage-data-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Plot wage by age In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+5e2a91c (HEAD -> main, origin/main) Plot wage by age
+b70d3f4 Create analysis.qmd
+2c18e6a Initial commit
+```
+
+###
+
+Age, education, and year each relate to wage, so the best prediction uses all three at once. Linear regression, the subject of Chapter 3, is the book's first tool for doing that.
+
+## Stock market data
+
+`Smarket` records 1,250 trading days of the S&P 500 stock index, from 2001 to 2005. We want to use the returns of the previous few days to say, in advance, whether the index closes higher or lower.
+
+### Exercise 1
+
+Add a new chunk that prints `Smarket` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Smarket as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-1-answer
+#| echo: true
+Smarket |>
+  as_tibble()
+```
+
+###
+
+Each row is one trading day, and `Direction` says whether the index closed up or down. The output here is a category, not a number, so predicting it is what the book calls a *classification* problem.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Smarket`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: stock-market-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Smarket. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Daily percentage returns for the S&P 500 stock index between 2001
+     and 2005.
+
+Source:
+
+     Raw values of the S&P 500 were obtained from Yahoo Finance and
+     then converted to percentages and lagged.
+```
+
+###
+
+A return of 1 means the index closed 1% higher than the day before. "Lagged" means that each row also carries the returns of the five previous days, in `Lag1` to `Lag5`, while `Volume` is the number of shares traded, in billions.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the days in each `Direction`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the days in each Direction. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-3-answer
+#| echo: true
+Smarket |>
+  count(Direction)
+```
+
+###
+
+The market rose on 648 days and fell on 602. A rule that always guesses Up is right on 51.8% of days, so any classifier has to beat 51.8%, not 50%, to be worth anything.
+
+### Exercise 4
+
+Replace the code in that chunk so that it counts the days in each `Direction`, split by whether `Today` is above zero. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the days in each Direction, split by whether Today is above zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-4-answer
+#| echo: true
+Smarket |>
+  count(Direction, Today > 0)
+```
+
+###
+
+`Direction` is just the sign of `Today`, except for one day in 2003 whose return was exactly 0 and which is labeled Up. A model given `Today` as a predictor would classify every day correctly and teach us nothing, a mistake called *leakage* that is easy to miss when an AI picks the predictors.
+
+### Exercise 5
+
+Replace the code in that chunk so that it shows summary statistics for `Lag1` through `Lag5` and `Today`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows summary statistics for Lag1 through Lag5 and Today. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-5-answer
+#| echo: true
+Smarket |>
+  select(Lag1:Lag5, Today) |>
+  summary()
+```
+
+###
+
+All six columns run from -4.922 to 5.733, because they are the same series of daily returns shifted by one day at a time. In the book's notation, the inputs for day $i$ form the vector $x_i$, of length $p$: with the five lags as inputs, $p = 5$, and $\mathbf{X}$ has 1,250 rows and 5 columns.
+
+### Exercise 6
+
+Replace the code in that chunk so that it shows, for each `Year`, the number of trading days and the share of days the market rose. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for each Year, the number of trading days and the share of days the market rose. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-6-answer
+#| echo: true
+Smarket |>
+  summarize(days = n(), up = mean(Direction == "Up"), .by = Year)
+```
+
+###
+
+The market rose on only 44.4% of days in 2002, but on 56.0% in 2005. The chapter reports a model that called the direction of 2005's days correctly about 60% of the time, and that 60% should be judged against the 56% that guessing Up every day would have scored.
+
+### Exercise 7
+
+Replace the code in that chunk so that it shows the average of `Lag1` through `Lag5` for each `Direction`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the average of Lag1 through Lag5 for each Direction. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-7-answer
+#| echo: true
+Smarket |>
+  summarize(across(Lag1:Lag5, mean), .by = Direction)
+```
+
+###
+
+Before an up day, yesterday's return averaged -0.040%, and before a down day, 0.051%. Those differences are tiny beside a typical day's move: the standard deviation of `Today` is 1.14 percentage points.
+
+### Exercise 8
+
+Replace the code in that chunk so that it makes a boxplot of `Lag1` for each `Direction`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stock-market-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a boxplot of Lag1 for each Direction. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-8-answer
+#| echo: true
+#| fig-alt: "Boxplots of Lag1, the previous day's percentage return, on the y-axis, for Down and Up days on the x-axis. The two boxes are almost identical, centered near zero and spanning roughly -0.6 to 0.6, with outliers from about -5 to 6."
+Smarket |>
+  ggplot(aes(x = Direction, y = Lag1)) +
+  geom_boxplot()
+```
+
+###
+
+The two boxes look almost the same, as they do in the chapter's figure. That is no surprise: if yesterday's move clearly predicted today's, traders would bet on it until the pattern disappeared.
+
+### Exercise 9
+
+Replace the code in that chunk so that it adds a column saying whether the previous day's return, `Lag1`, was above zero (Up) or not (Down), and then shows the share of days the market rose, and the number of days, after each. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it adds a column saying whether the previous day's return, Lag1, was above zero (Up) or not (Down), and then shows the share of days the market rose, and the number of days, after each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-9-answer
+#| echo: true
+Smarket |>
+  mutate(yesterday = if_else(Lag1 > 0, "Up", "Down")) |>
+  summarize(up = mean(Direction == "Up"), days = n(), .by = yesterday)
+```
+
+###
+
+After a down day, the market rose 56.0% of the time, and after an up day, only 48.0%. A rule that guesses Up after a down day and Down after an up day is right on 674 of 1,250 days, 53.9%, against 51.8% for always guessing Up.
+
+### Exercise 10
+
+Change the code so that it shows the same share for each `Year` separately, sorted by year. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: stock-market-data-10
+#| echo: false
+learnr2::question(
+  "Change the code so that it shows the same share for each Year separately, sorted by year. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-10-answer
+#| echo: true
+Smarket |>
+  mutate(yesterday = if_else(Lag1 > 0, "Up", "Down")) |>
+  summarize(up = mean(Direction == "Up"), .by = c(Year, yesterday)) |>
+  arrange(Year, yesterday)
+```
+
+###
+
+In all five years the market rose more often after a down day, by between 5 points (2001 and 2004) and 13 points (2005). Five years of one index is still a small sample, so whether the pattern held after 2005 is a question only new data can answer.
+
+### Exercise 11
+
+Replace the code in that chunk so that it plots the share of up days in each year, with one line for days after an up day and one for days after a down day. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stock-market-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots the share of up days in each year, with one line for days after an up day and one for days after a down day. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-11-answer
+#| echo: true
+#| fig-alt: "Line chart of the share of up days, on the y-axis, by year from 2001 to 2005, with one line for days after a down day and one for days after an up day. The line for days after a down day is above the other in every year."
+Smarket |>
+  mutate(yesterday = if_else(Lag1 > 0, "Up", "Down")) |>
+  summarize(up = mean(Direction == "Up"), .by = c(Year, yesterday)) |>
+  ggplot(aes(x = Year, y = up, color = yesterday)) +
+  geom_line()
+```
+
+###
+
+Both lines dip in 2002 and climb after it, following the market as a whole, but they never cross. The y-axis shows proportions, which read more easily as percentages.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme. Add points at each year, show the shares as percentages, and add a dashed horizontal line at 50%. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: stock-market-data-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Add points at each year, show the shares as percentages, and add a dashed horizontal line at 50%. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: stock-market-data-12-answer
+#| echo: true
+#| fig-alt: "Line chart with points of the percentage of days the S&P 500 rose, on the y-axis, by year from 2001 to 2005, with one line for days after a down day and one for days after an up day, and a dashed line at 50%. In every year, the market rose more often after a down day than after an up day."
+Smarket |>
+  mutate(yesterday = if_else(Lag1 > 0, "Up", "Down")) |>
+  summarize(up = mean(Direction == "Up"), .by = c(Year, yesterday)) |>
+  ggplot(aes(x = Year, y = up, color = yesterday)) +
+  geom_line() +
+  geom_point() +
+  geom_hline(yintercept = 0.5, linetype = "dashed") +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Share of Up Days by Yesterday's Direction, S&P 500",
+    subtitle = "In every year, the market rose more often after a down day than after an up day",
+    x = NULL,
+    y = "Days the market rose",
+    color = "Yesterday",
+    caption = "Source: ISLR2 Smarket data, 2001-2005"
+  )
+```
+
+###
+
+`Wage` and `Smarket` both have an output to predict, which makes them supervised problems. The chapter's third dataset, `NCI60`, has none: it measures the activity of 6,830 genes in each of 64 cancer cell lines, and the question is whether the cell lines fall into groups, a *clustering* problem that Chapter 12 takes up as unsupervised learning.
+
+## Summary
+
+This tutorial covered Chapter 1, "Introduction," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how the book sorts statistical learning into supervised and unsupervised problems, how it tells regression from classification, and how its notation names observations, predictors, and outputs, while exploring two of the chapter's datasets: the wages of 3,000 men and five years of the stock market.
+
+For the full technical treatment of these methods, read [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which the chapter names as this book's more advanced companion and which its authors offer free. For where the `Wage` data come from, read about the [Current Population Survey](https://www.census.gov/programs-surveys/cps.html).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/introduction/blob/main/analysis.qmd
+```
+
+###
+
+Least squares, the root of linear regression, dates from the early 1800s, and linear discriminant analysis (1936) and logistic regression (1940s) followed for categorical outputs. Trees, generalized additive models, neural networks, and support vector machines arrived in the 1980s and 1990s, once computers were fast enough to fit non-linear models.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/introduction/
+```
+
+###
+
+The book holds that no one method wins on every problem, so it explains each method's assumptions and trade-offs rather than treating it as a black box. That understanding is what lets you judge whether the method an AI picks suits your data.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "introduction")
+```

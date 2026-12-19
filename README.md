@@ -63,5 +63,6 @@ the package name.
     learnr2::run_tutorial(name = "introduction",
                          package = "james.islr")
 
-The tutorials are being written, one per chapter, in the book’s order.
-Each is listed here when it is added.
+The tutorials are being written, one per chapter, in the book's order. Each is listed here when it is added.
+
+- *Introduction* ("introduction"). Chapter 1: supervised and unsupervised learning, regression and classification, and the book's notation, through two of the chapter's datasets. The Wage topic finds that average wage levels off between 40 and 60, while 79 men form a separate band above $250,000 at every age from 26 to 66. The Smarket topic finds that in every year from 2001 to 2005 the S&P 500 rose more often after a down day than after an up day. <!-- 1 -->

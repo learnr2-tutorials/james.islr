@@ -11,6 +11,7 @@
 #'
 #' @section Tutorials:
 #' \itemize{
+#'   \item \strong{Introduction} (introduction): Chapter 1 --- supervised and unsupervised learning, regression and classification, notation, the Wage and Smarket data
 #' }
 #'
 #' @section Running Tutorials:
