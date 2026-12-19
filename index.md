@@ -1,0 +1,61 @@
+# An Introduction to Statistical Learning Tutorials
+
+Package website: <https://learnr2-tutorials.github.io/james.islr/>
+
+## About this package
+
+**james.islr** is a collection of tutorials, one per chapter,
+accompanying [*An Introduction to Statistical Learning, with
+Applications in R*](https://www.statlearning.com) (2nd edition, 2021) by
+Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani.
+Students work through each chapter’s ideas in R, using AI to build an
+analysis in their own Quarto document. Built with
+**[learnr2](https://github.com/PPBDS/learnr2)**: each tutorial is a
+Quarto document rendered to a static web page.
+
+The book’s text is not openly licensed, so the tutorials restate its
+ideas in their own words and copy no text, code, or figures from it. The
+whole package is MIT licensed.
+
+## Installation
+
+Install the development version from [GitHub](https://github.com/) with:
+
+``` r
+
+remotes::install_github("learnr2-tutorials/james.islr", dependencies = TRUE)
+```
+
+This also installs **learnr2** from CRAN and every package the tutorials
+use. Rendering a tutorial requires the [Quarto
+CLI](https://quarto.org/docs/get-started/). The tutorials assume
+students have done the *Whole game* tutorials of
+[**wickham.r4ds**](https://github.com/learnr2-tutorials/wickham.r4ds)
+(Chapters 1 to 8) and the regression tutorials of
+[**ismay.moderndive**](https://github.com/learnr2-tutorials/ismay.moderndive),
+or the equivalent.
+
+## Suggested paths
+
+The book suggests no particular path. Its chapters build on each other,
+so the tutorials are best done in order. There is one tutorial per
+chapter.
+
+## Tutorials
+
+The recommended way to launch tutorials is with the [R Tutorials
+extension for VS
+Code](https://open-vsx.org/extension/PPBDS/vscode-r-tutorials), which
+lists every installed tutorial and lets you start one with a click.
+
+As a backup, you can launch a tutorial from the R console with
+[`learnr2::run_tutorial()`](https://ppbds.github.io/learnr2/reference/run_tutorial.html),
+providing the short name of the tutorial and the package name.
+
+``` R
+learnr2::run_tutorial(name = "introduction",
+                     package = "james.islr")
+```
+
+The tutorials are being written, one per chapter, in the book’s order.
+Each is listed here when it is added.
