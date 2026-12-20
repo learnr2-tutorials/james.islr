@@ -125,6 +125,10 @@ Each chapter's tutorial:
   finished plot.
 - **Labels.** `## Student Information` (`student-information-1`) and
   `your-answers-1/2`, as in walker.census.
+- **Simulated data in its own chunk.** A topic built on simulated data makes it,
+  and any train/test split, in a data chunk; the prompt spells out the draw order
+  (all of `x1`, then all of `x2`) so every student gets the same numbers. A
+  dataset stored as a list (`Khan`) is turned into tibbles there too.
 
 ## Discoveries already made
 
@@ -174,6 +178,11 @@ tutorial's findings when it is pushed.
   degree adds $62,600 at every age; in a logistic GAM without the no-diploma
   group, the chance of earning over $250,000 is 11% to 16% from 40 to 65 for an
   advanced degree, under 1% for a high-school graduate, and near zero before 30.
+- **Chapter 9.** Simulated circle: test errors out of 800 are 318 for a linear
+  kernel, 8 for degree-2 polynomial, 22 for radial. Khan: from cost 0.001 to 100
+  the linear SVM is identical (0 training errors, the same 2 of 20 test errors,
+  both neuroblastomas called Ewing's sarcoma); with shuffled labels it still makes
+  0 training errors but 14 of 20 test errors.
 
 ## Departures from the guide
 

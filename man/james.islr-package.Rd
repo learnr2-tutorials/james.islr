@@ -23,6 +23,7 @@ AI, and submit evidence of each step.
 \item \strong{Resampling Methods} (resampling-methods): Chapter 5 --- validation set approach, LOOCV and its leverage shortcut, k-fold cross-validation, the bootstrap for a portfolio weight and for regression standard errors
 \item \strong{Moving Beyond Linearity} (moving-beyond-linearity): Chapter 7 --- polynomial regression, step functions, regression and natural splines, smoothing splines, local regression, generalized additive models for regression and classification, the Boston and Wage data
 \item \strong{Tree-Based Methods} (tree-based-methods): Chapter 8 --- classification and regression trees, pruning, bagging, random forests, boosting, and BART
+\item \strong{Support Vector Machines} (support-vector-machines): Chapter 9 --- hyperplanes, maximal margin classifier, support vector classifier and cost, polynomial and radial kernels, cross-validation with tune(), one-versus-one classification, gene expression data
 \item \strong{Survival Analysis and Censored Data} (survival-analysis): Chapter 11 --- censoring, Kaplan-Meier curves, the log-rank test, Cox proportional hazards, concordance
 \item \strong{Unsupervised Learning} (unsupervised-learning): Chapter 12 --- principal components analysis, scaling, proportion of variance explained, matrix completion, hierarchical clustering and linkage, K-means clustering
 }

@@ -1,0 +1,1142 @@
+---
+title: "Support Vector Machines"
+subtitle: "Hyperplanes, the maximal margin classifier, the support vector classifier, and kernels, fit to simulated points with a known circular boundary and to gene expression in four childhood tumors."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 9
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(e1071)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 9, "Support Vector Machines," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how a hyperplane splits the feature space between two classes, how the maximal margin classifier and the support vector classifier choose that hyperplane, how the cost of violating the margin trades bias against variance, and how kernels let a support vector machine draw curved boundaries, while fitting all three to simulated points whose true boundary is known and to gene expression measurements from 83 childhood tumors.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `support-vector-machines`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Support Vector Machines"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named support-vector-machines. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Support Vector Machines\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Support vector machines grew out of computer science in the 1990s and soon earned a reputation as one of the best classifiers to reach for with little tuning. The chapter keeps three methods apart that people often lump together under that one name: the maximal margin classifier, a more forgiving version of it called the support vector classifier, and finally the support vector machine, which adds kernels.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, and **[e1071](https://cran.r-project.org/package=e1071)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, and e1071, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(e1071)
+```
+
+###
+
+**e1071** takes its odd name from the old code, E1071, of the statistics group at TU Wien that wrote it, and its `svm()` function is built on LIBSVM, a widely used C++ library. **[kernlab](https://cran.r-project.org/package=kernlab)** fits the same models with a wider choice of kernels, and **[LiblineaR](https://cran.r-project.org/package=LiblineaR)** handles linear ones on very large datasets.
+
+## Simulated data
+
+We make these data ourselves, so we know the truth: a point is Inside if it lies within a circle of radius $\sqrt{1.4} \approx 1.18$ around the origin, and Outside otherwise. That lets us hold each classifier's boundary up against the real one, which no real dataset allows.
+
+### Exercise 1
+
+Add a chunk that sets the seed to 1 and then creates a tibble named `sim` of 1,000 simulated points: first draw 1,000 values of `x1` from a standard normal distribution, then 1,000 values of `x2`. Add a factor column, `class`, that is `"Inside"` when $x_1^2 + x_2^2 < 1.4$ and `"Outside"` otherwise. Print `sim`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that sets the seed to 1 and then creates a tibble named sim of 1,000 simulated points: first draw 1,000 values of x1 from a standard normal distribution, then 1,000 values of x2. Add a factor column, class, that is \"Inside\" when x1^2 + x2^2 < 1.4 and \"Outside\" otherwise. Print sim. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-1-answer
+#| echo: true
+set.seed(1)
+sim <- tibble(x1 = rnorm(1000), x2 = rnorm(1000)) |>
+  mutate(class = factor(if_else(x1^2 + x2^2 < 1.4, "Inside", "Outside")))
+sim
+```
+
+###
+
+Each row is one observation with $p = 2$ features, so the first point is $x_1 = (-0.626, 1.13)$, which lies 1.29 from the origin and so is Outside. With two features, a hyperplane is simply a line, the points where $\beta_0 + \beta_1 X_1 + \beta_2 X_2 = 0$, and our true boundary, $X_1^2 + X_2^2 = 1.4$, is not one.
+
+### Exercise 2
+
+Add code to that chunk that splits `sim` into `sim_train`, its first 200 rows, and `sim_test`, the other 800. Print `sim_test`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-2
+#| echo: false
+learnr2::question(
+  "Add code to that chunk that splits sim into sim_train, its first 200 rows, and sim_test, the other 800. Print sim_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-2-answer
+#| echo: true
+set.seed(1)
+sim <- tibble(x1 = rnorm(1000), x2 = rnorm(1000)) |>
+  mutate(class = factor(if_else(x1^2 + x2^2 < 1.4, "Inside", "Outside")))
+sim_train <- slice_head(sim, n = 200)
+sim_test <- slice_tail(sim, n = 800)
+sim_test
+```
+
+###
+
+Every model in this topic learns from the 200 training points and is judged on the 800 test points it never saw. Because the draws are random, the rows are already in random order, so taking the first 200 is as good as sampling them.
+
+### Exercise 3
+
+Start a new chunk, below the one that makes the data, that counts the points in each `class` in the training and the test sets. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-3
+#| echo: false
+learnr2::question(
+  "Start a new chunk, below the one that makes the data, that counts the points in each class in the training and the test sets. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-3-answer
+#| echo: true
+bind_rows(Train = sim_train, Test = sim_test, .id = "set") |>
+  count(set, class)
+```
+
+###
+
+The training set holds 99 Inside points and 101 Outside, and the test set 398 and 402. The cutoff of 1.4 sits near the median of $x_1^2 + x_2^2$ for standard normal draws, $2 \log 2 \approx 1.39$, so guessing one class for every point is wrong about half the time, the mark every classifier here must beat.
+
+### Exercise 4
+
+Replace the code in that chunk so that it makes a scatter plot of `x2` against `x1` for the training points, colored by `class`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of x2 against x1 for the training points, colored by class. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-4-answer
+#| echo: true
+#| fig-alt: "Scatterplot of x2 against x1 for 200 training points, colored by class. The Inside points form a round cloud around the origin, and the Outside points surround it on every side."
+sim_train |>
+  ggplot(aes(x = x1, y = x2, color = class)) +
+  geom_point()
+```
+
+###
+
+Code Inside as $y_i = 1$ and Outside as $y_i = -1$. A line separates the classes only if $y_i(\beta_0 + \beta_1 x_{i1} + \beta_2 x_{i2}) > 0$ for every training point, and with Outside points on all sides of the disc, no choice of $\beta_0$, $\beta_1$, and $\beta_2$ manages that.
+
+### Exercise 5
+
+Replace the code in that chunk so that it fits a support vector classifier, which is an SVM with a linear kernel, to the training points, predicting `class` from `x1` and `x2` with a cost of 1. Show the fit's summary. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a support vector classifier, which is an SVM with a linear kernel, to the training points, predicting class from x1 and x2 with a cost of 1. Show the fit's summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-5-answer
+#| echo: true
+svm(class ~ x1 + x2, data = sim_train, kernel = "linear", cost = 1) |>
+  summary()
+```
+
+###
+
+The *support vectors* are the training points that sit on the margin or on its wrong side, and they alone fix where the boundary goes. Here 196 of the 200 points are support vectors, which says that almost every point breaks the margin: a straight line suits these classes badly.
+
+### Exercise 6
+
+Replace the code in that chunk so that it fits the same model and shows its error rate on the training points and on the test points. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same model and shows its error rate on the training points and on the test points. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-6-answer
+#| echo: true
+fit <- svm(class ~ x1 + x2, data = sim_train, kernel = "linear", cost = 1)
+tibble(
+  train_error = mean(predict(fit, sim_train) != sim_train$class),
+  test_error = mean(predict(fit, sim_test) != sim_test$class)
+)
+```
+
+###
+
+A new point $x^*$ gets its class from the sign of $f(x^*) = \beta_0 + \beta_1 x^*_1 + \beta_2 x^*_2$, so the boundary is the line where $f(x^*) = 0$. That line misclassifies 36.5% of the training points and 39.8% of the test points, not much better than the 50% of a guess.
+
+### Exercise 7
+
+The true boundary, $x_1^2 + x_2^2 = 1.4$, is a straight line if the features are $x_1^2$ and $x_2^2$ instead of $x_1$ and $x_2$. Replace the code in that chunk so that it fits a support vector classifier to the training points that predicts `class` from the squares of `x1` and `x2`, with a cost of 100,000. Show the fit's summary. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-7
+#| echo: false
+learnr2::question(
+  "The true boundary, x1^2 + x2^2 = 1.4, is a straight line if the features are x1^2 and x2^2 instead of x1 and x2. Replace the code in that chunk so that it fits a support vector classifier to the training points that predicts class from the squares of x1 and x2, with a cost of 100,000. Show the fit's summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-7-answer
+#| echo: true
+svm(class ~ I(x1^2) + I(x2^2), data = sim_train, kernel = "linear", cost = 1e5) |>
+  summary()
+```
+
+###
+
+In the squared features a line separates the two classes perfectly, and so huge a cost leaves no room for violations, which makes this fit the *maximal margin classifier*: the separating hyperplane whose smallest distance $M$ to any training point is as large as possible.
+
+$$
+\max_{\beta_0, \ldots, \beta_p, M} M \quad \text{subject to} \quad \sum_{j=1}^p \beta_j^2 = 1, \quad y_i(\beta_0 + \beta_1 x_{i1} + \cdots + \beta_p x_{ip}) \geq M \text{ for every } i
+$$
+
+### Exercise 8
+
+Replace the code in that chunk so that it fits the same model and shows the training points that are its support vectors, with a column for each point's distance from the origin, $\sqrt{x_1^2 + x_2^2}$. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same model and shows the training points that are its support vectors, with a column for each point's distance from the origin, the square root of x1^2 + x2^2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-8-answer
+#| echo: true
+fit <- svm(class ~ I(x1^2) + I(x2^2), data = sim_train, kernel = "linear", cost = 1e5)
+sim_train |>
+  slice(fit$index) |>
+  mutate(distance = sqrt(x1^2 + x2^2))
+```
+
+###
+
+Only three points hold up the boundary, and they lie 1.18, 1.20, and 1.21 from the origin, hugging the true circle at 1.18. The other 197 training points could move anywhere outside the margin without changing the classifier at all, which is why it is so robust to points far from the boundary.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits the same model at costs of 0.01, 0.1, 1, 10, 100, and 100,000, and shows, for each cost, the number of support vectors and the error rates on the training and test points. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same model at costs of 0.01, 0.1, 1, 10, 100, and 100,000, and shows, for each cost, the number of support vectors and the error rates on the training and test points. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-9-answer
+#| echo: true
+tibble(cost = c(0.01, 0.1, 1, 10, 100, 1e5)) |>
+  mutate(
+    fit = map(cost, \(x) svm(class ~ I(x1^2) + I(x2^2), data = sim_train,
+                             kernel = "linear", cost = x)),
+    support_vectors = map_int(fit, \(f) f$tot.nSV),
+    train_error = map_dbl(fit, \(f) mean(predict(f, sim_train) != sim_train$class)),
+    test_error = map_dbl(fit, \(f) mean(predict(f, sim_test) != sim_test$class))
+  ) |>
+  select(-fit)
+```
+
+###
+
+The book writes the soft margin with slack variables $\epsilon_i$ and a budget $C$ for them, $\sum_{i=1}^n \epsilon_i \leq C$, while **e1071**'s `cost` is a price per violation, so the two run in opposite directions: a small `cost` is a big budget, a wide margin, and many support vectors (168 at 0.01). Because our classes have no noise at all, the narrowest margin wins here, with no test errors at a cost of 100,000, but with overlapping classes a wider margin and its lower variance often do better.
+
+### Exercise 10
+
+A *radial kernel* has two tuning parameters, the cost and $\gamma$. Replace the code in that chunk so that it sets the seed to 1 and uses ten-fold cross-validation on the training points to compare radial-kernel SVMs predicting `class` from `x1` and `x2`, at every combination of a cost of 0.1, 1, 10, or 100 and a $\gamma$ of 0.1, 0.5, 1, or 5. Show the cross-validation error of each combination, best first. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-10
+#| echo: false
+learnr2::question(
+  "A radial kernel has two tuning parameters, the cost and gamma. Replace the code in that chunk so that it sets the seed to 1 and uses ten-fold cross-validation on the training points to compare radial-kernel SVMs predicting class from x1 and x2, at every combination of a cost of 0.1, 1, 10, or 100 and a gamma of 0.1, 0.5, 1, or 5. Show the cross-validation error of each combination, best first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-10-answer
+#| echo: true
+set.seed(1)
+tune(svm, class ~ x1 + x2, data = sim_train, kernel = "radial",
+     ranges = list(cost = c(0.1, 1, 10, 100), gamma = c(0.1, 0.5, 1, 5))) |>
+  pluck("performances") |>
+  as_tibble() |>
+  arrange(error)
+```
+
+###
+
+The radial kernel measures how alike two points are by how close they are, so a training point far from a new one has almost no say in its class:
+
+$$
+K(x_i, x_{i'}) = \exp\left(-\gamma \sum_{j=1}^p (x_{ij} - x_{i'j})^2\right)
+$$
+
+A larger $\gamma$ makes that influence more local and the boundary more wiggly, and cross-validation picks a cost of 100 with $\gamma = 0.5$, at an error of 1.5%.
+
+### Exercise 11
+
+Replace the code in that chunk so that it fits three SVMs to the training points, each predicting `class` from `x1` and `x2` alone: a linear kernel with a cost of 1, a polynomial kernel of degree 2 with a cost of 1, and a radial kernel with a cost of 100 and $\gamma$ of 0.5. Give the polynomial kernel the constant term of the book's version (in **e1071**, `coef0 = 1`). Show how many of the 800 test points each one misclassifies. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits three SVMs to the training points, each predicting class from x1 and x2 alone: a linear kernel with a cost of 1, a polynomial kernel of degree 2 with a cost of 1, and a radial kernel with a cost of 100 and gamma of 0.5. Give the polynomial kernel the constant term of the book's version (in e1071, coef0 = 1). Show how many of the 800 test points each one misclassifies. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-11-answer
+#| echo: true
+list(
+  Linear = svm(class ~ x1 + x2, data = sim_train, kernel = "linear", cost = 1),
+  "Polynomial, degree 2" = svm(class ~ x1 + x2, data = sim_train, kernel = "polynomial",
+                               degree = 2, coef0 = 1, cost = 1),
+  Radial = svm(class ~ x1 + x2, data = sim_train, kernel = "radial",
+               gamma = 0.5, cost = 100)
+) |>
+  map_int(\(fit) sum(predict(fit, sim_test) != sim_test$class)) |>
+  enframe(name = "kernel", value = "test_errors")
+```
+
+###
+
+The fitted classifier needs only inner products between points, so it can be written $f(x) = \beta_0 + \sum_{i \in S} \alpha_i K(x, x_i)$, a sum over the support vectors $S$, and swapping in a *kernel* $K$ such as the polynomial $K(x_i, x_{i'}) = (1 + \sum_{j=1}^p x_{ij} x_{i'j})^d$ enlarges the feature space without ever building the new columns. With $d = 2$ that space includes $x_1^2$ and $x_2^2$, so the polynomial kernel misclassifies just 8 test points, against 22 for the radial kernel and 318 for the linear one.
+
+### Exercise 12
+
+Replace the code in that chunk so that it fits the same three models and plots the class each one predicts over a fine grid of points from -3 to 3 on both axes, with one panel per kernel. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same three models and plots the class each one predicts over a fine grid of points from -3 to 3 on both axes, with one panel per kernel. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-12-answer
+#| echo: true
+#| fig-alt: "Three panels of colored tiles showing the class each SVM predicts over the square from -3 to 3, one panel per kernel. The linear kernel splits the square along a straight line, while the polynomial and radial kernels each predict Inside only in a round region near the center."
+list(
+  Linear = svm(class ~ x1 + x2, data = sim_train, kernel = "linear", cost = 1),
+  "Polynomial, degree 2" = svm(class ~ x1 + x2, data = sim_train, kernel = "polynomial",
+                               degree = 2, coef0 = 1, cost = 1),
+  Radial = svm(class ~ x1 + x2, data = sim_train, kernel = "radial",
+               gamma = 0.5, cost = 100)
+) |>
+  map(\(fit) expand_grid(x1 = seq(-3, 3, by = 0.05), x2 = seq(-3, 3, by = 0.05)) |>
+        mutate(predicted = predict(fit, pick(x1, x2)))) |>
+  list_rbind(names_to = "kernel") |>
+  ggplot(aes(x = x1, y = x2, fill = predicted)) +
+  geom_raster() +
+  facet_wrap(~ kernel)
+```
+
+###
+
+The linear kernel can only cut the square in two along a straight line, so it calls a whole half-plane Inside. The other two each draw a closed oval around the center, close to the shape of the truth.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Make the predicted regions pale, add the training points colored by their true class, and draw the true boundary, the circle $x_1^2 + x_2^2 = 1.4$, as a dashed black line. Keep the two axes on the same scale, so that circles look round. Add a title, axis labels, legend titles, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Make the predicted regions pale, add the training points colored by their true class, and draw the true boundary, the circle x1^2 + x2^2 = 1.4, as a dashed black line. Keep the two axes on the same scale, so that circles look round. Add a title, axis labels, legend titles, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-13-answer
+#| echo: true
+#| fig-alt: "Three square panels, one per kernel, each showing pale regions of predicted class, 200 training points colored by true class, and a dashed circle marking the true boundary. The linear kernel's region is cut by a straight line that ignores the circle, while the degree-2 polynomial and radial kernels draw regions that closely follow the dashed circle."
+list(
+  Linear = svm(class ~ x1 + x2, data = sim_train, kernel = "linear", cost = 1),
+  "Polynomial, degree 2" = svm(class ~ x1 + x2, data = sim_train, kernel = "polynomial",
+                               degree = 2, coef0 = 1, cost = 1),
+  Radial = svm(class ~ x1 + x2, data = sim_train, kernel = "radial",
+               gamma = 0.5, cost = 100)
+) |>
+  map(\(fit) expand_grid(x1 = seq(-3, 3, by = 0.05), x2 = seq(-3, 3, by = 0.05)) |>
+        mutate(predicted = predict(fit, pick(x1, x2)))) |>
+  list_rbind(names_to = "kernel") |>
+  ggplot(aes(x = x1, y = x2)) +
+  geom_raster(aes(fill = predicted), alpha = 0.3) +
+  geom_contour(aes(z = x1^2 + x2^2), breaks = 1.4, color = "black",
+               linetype = "dashed") +
+  geom_point(data = sim_train, aes(color = class), size = 1) +
+  facet_wrap(~ kernel) +
+  coord_equal() +
+  theme_minimal() +
+  labs(
+    title = "SVM Decision Regions for Points Inside and Outside a Circle",
+    subtitle = "Polynomial and radial kernels follow the true circle and misclassify 8 and 22 of 800\ntest points, while a linear kernel misclassifies 318",
+    x = expression(x[1]),
+    y = expression(x[2]),
+    fill = "Predicted class",
+    color = "True class",
+    caption = "Source: 1,000 simulated points, 200 for training. Dashed line: true boundary"
+  )
+```
+
+###
+
+Both curved regions come close to the dashed circle without being told its shape: the polynomial kernel because its squared terms can express a circle exactly, and the radial kernel because it builds the boundary from nearby points alone. With real data the dashed circle is never there to compare against, so test error, or cross-validation, is the only check we have on a boundary.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Compare SVM kernels on simulated data
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: simulated-data-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Compare SVM kernels on simulated data In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Compare SVM kernels on simulated data
+3f7a0b9 Create analysis.qmd
+1d92e6c Initial commit
+```
+
+###
+
+The support vector classifier can also be fit as a "Loss + Penalty" problem, with the *hinge loss* and the ridge penalty, where $\lambda$ plays the role of the budget $C$:
+
+$$
+\min_{\beta_0, \beta_1, \ldots, \beta_p} \left\{ \sum_{i=1}^n \max\left[0, 1 - y_i f(x_i)\right] + \lambda \sum_{j=1}^p \beta_j^2 \right\}
+$$
+
+The hinge loss is exactly zero for points beyond the margin, which is why only support vectors matter, and it closely resembles the loss of logistic regression, so the two methods often give similar answers.
+
+## Gene expression data
+
+`Khan` holds gene expression measurements for tissue samples from four types of small round blue cell tumors, cancers of childhood that look alike under a microscope. Here the number of features dwarfs the number of samples, the setting where the chapter recommends a linear kernel.
+
+### Exercise 1
+
+Add a new chunk that shows the structure of `Khan`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that shows the structure of Khan. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-1-answer
+#| echo: true
+str(Khan)
+```
+
+###
+
+`Khan` is a list, not a data frame: two matrices of expression values, for 63 training and 20 test samples, each with 2,308 columns, and two vectors of tumor types coded 1 to 4. The test rows are named `V1`, `V2`, `V4`, `V6`, and so on, and the gaps mark 5 samples of the original 25 that were dropped.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Khan`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: gene-expression-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Khan. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     The data consists of a number of tissue samples corresponding to
+     four distinct types of small round blue cell tumors. For each
+     tissue sample, 2308 gene expression measurements are available.
+
+Source:
+
+     This data were originally reported in:
+
+     Khan J, Wei J, Ringner M, Saal L, Ladanyi M, Westermann F,
+     Berthold F, Schwab M, Antonescu C, Peterson C, and Meltzer P.
+     Classification and diagnostic prediction of cancers using gene
+     expression profiling and artificial neural networks. Nature
+     Medicine, v.7, pp.673-679, 2001.
+
+     The data were also used in:
+
+     Tibshirani RJ, Hastie T, Narasimhan B, and G. Chu. Diagnosis of
+     Multiple Cancer Types by Shrunken Centroids of Gene Expression.
+     Proceedings of the National Academy of Sciences of the United
+     States of America, v.99(10), pp.6567-6572, May 14, 2002.
+```
+
+###
+
+[Khan and colleagues](https://doi.org/10.1038/89044) measured 6,567 genes on cDNA microarrays and kept the 2,308 that were expressed at a minimal level. Their blinded test set had 25 samples, 5 of them not small round blue cell tumors at all, and those 5 are the gaps in the test row names.
+
+### Exercise 3
+
+Add a chunk that creates `khan_train`, a tibble with one row per training sample: a factor column, `type`, holding the tumor types in `ytrain`, followed by one column for each of the 2,308 genes in `xtrain`. Print `khan_train`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-3
+#| echo: false
+learnr2::question(
+  "Add a chunk that creates khan_train, a tibble with one row per training sample: a factor column, type, holding the tumor types in ytrain, followed by one column for each of the 2,308 genes in xtrain. Print khan_train. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-3-answer
+#| echo: true
+khan_train <- Khan$xtrain |>
+  as.data.frame() |>
+  as_tibble() |>
+  mutate(type = factor(Khan$ytrain), .before = 1)
+khan_train
+```
+
+###
+
+In the book's notation, $\mathbf{X}$ is now a $63 \times 2{,}308$ matrix: $n = 63$ samples and $p = 2{,}308$ genes, more than 36 features for every observation. The tibble prints only the first few gene columns and names the rest on a single line, which is why we print it rather than show one line per column.
+
+### Exercise 4
+
+Add code to that chunk that creates `khan_test` in the same way, from `xtest` and `ytest`. Print `khan_test`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-4
+#| echo: false
+learnr2::question(
+  "Add code to that chunk that creates khan_test in the same way, from xtest and ytest. Print khan_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-4-answer
+#| echo: true
+khan_train <- Khan$xtrain |>
+  as.data.frame() |>
+  as_tibble() |>
+  mutate(type = factor(Khan$ytrain), .before = 1)
+khan_test <- Khan$xtest |>
+  as.data.frame() |>
+  as_tibble() |>
+  mutate(type = factor(Khan$ytest), .before = 1)
+khan_test
+```
+
+###
+
+The test samples were held out by the original authors, not drawn by us, so every number in this topic can be compared with theirs and with the book's. Expression values run from about -6 to 3.5, and `svm()` rescales each gene to mean zero and standard deviation one before fitting, so no gene counts for more just because its values spread wider.
+
+### Exercise 5
+
+Start a new chunk, below the one that makes the data, that shows the number of samples of each `type` in the training and test sets, with one column for each set. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-5
+#| echo: false
+learnr2::question(
+  "Start a new chunk, below the one that makes the data, that shows the number of samples of each type in the training and test sets, with one column for each set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-5-answer
+#| echo: true
+bind_rows(Train = khan_train, Test = khan_test, .id = "set") |>
+  count(set, type) |>
+  pivot_wider(names_from = set, values_from = n)
+```
+
+###
+
+The help page does not name the types, but these counts match the paper's: 1 is Burkitt's lymphoma (8 training, 3 test), 2 Ewing's sarcoma (23 and 6), 3 neuroblastoma (12 and 6), and 4 rhabdomyosarcoma (20 and 5), in alphabetical order. With $K = 4$ classes, the *one-versus-one* approach fits an SVM to each of the $\binom{4}{2} = 6$ pairs of types and assigns a sample to the type that wins the most of those contests.
+
+### Exercise 6
+
+Replace the code in that chunk so that it fits a support vector classifier, an SVM with a linear kernel and a cost of 10, that predicts `type` from all 2,308 genes in `khan_train`. Show the fit's summary. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a support vector classifier, an SVM with a linear kernel and a cost of 10, that predicts type from all 2,308 genes in khan_train. Show the fit's summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-6-answer
+#| echo: true
+svm(type ~ ., data = khan_train, kernel = "linear", cost = 10) |>
+  summary()
+```
+
+###
+
+The summary reports 4 classes and 58 support vectors out of 63 samples, because **e1071** uses the one-versus-one approach, and a sample counts as a support vector if it supports any of the 6 pairwise classifiers. The alternative, *one-versus-all*, fits 4 SVMs, each type against the other three, and picks the type whose $\beta_{0k} + \beta_{1k} x^*_1 + \cdots + \beta_{pk} x^*_p$ is largest.
+
+### Exercise 7
+
+Replace the code in that chunk so that it fits the same model and counts the training samples for each combination of true `type` and predicted type. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same model and counts the training samples for each combination of true type and predicted type. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-7-answer
+#| echo: true
+fit <- svm(type ~ ., data = khan_train, kernel = "linear", cost = 10)
+tibble(type = khan_train$type, predicted = predict(fit, khan_train)) |>
+  count(type, predicted)
+```
+
+###
+
+Only four combinations appear, each a type predicted as itself, so all 63 training samples are classified correctly. That is no achievement: with 2,308 features and 63 points, a hyperplane can nearly always be found that splits the samples any way we like.
+
+### Exercise 8
+
+Replace the code in that chunk so that it fits the same model and counts the test samples for each combination of true `type` and predicted type. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same model and counts the test samples for each combination of true type and predicted type. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-8-answer
+#| echo: true
+fit <- svm(type ~ ., data = khan_train, kernel = "linear", cost = 10)
+tibble(type = khan_test$type, predicted = predict(fit, khan_test)) |>
+  count(type, predicted)
+```
+
+###
+
+On the 20 test samples the classifier makes 2 mistakes, both neuroblastomas called Ewing's sarcoma, so it is right 90% of the time. The training results promised 100%, and only the test set shows the true figure.
+
+### Exercise 9
+
+Replace the code in that chunk so that it sets the seed to 1, shuffles the `type` labels of the training samples at random, fits the same linear SVM to the shuffled data, and shows the number of training errors (against the shuffled labels) and the number of test errors. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it sets the seed to 1, shuffles the type labels of the training samples at random, fits the same linear SVM to the shuffled data, and shows the number of training errors (against the shuffled labels) and the number of test errors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-9-answer
+#| echo: true
+set.seed(1)
+shuffled <- khan_train |>
+  mutate(type = sample(type))
+fit <- svm(type ~ ., data = shuffled, kernel = "linear", cost = 10)
+tibble(
+  train_errors = sum(predict(fit, shuffled) != shuffled$type),
+  test_errors = sum(predict(fit, khan_test) != khan_test$type)
+)
+```
+
+###
+
+With labels assigned at random, the SVM still fits all 63 training samples without a single error, yet it gets 14 of the 20 test samples wrong. A perfect training fit says nothing when $p > n$, a version of the chapter's Heart data result, where the radial SVM with the largest $\gamma$ looked best on the training data and was the worst on the test data.
+
+### Exercise 10
+
+Replace the code in that chunk so that it fits an SVM with a radial kernel, a cost of 10, and the default $\gamma$ to the real training data, and shows the numbers of training and test errors. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits an SVM with a radial kernel, a cost of 10, and the default gamma to the real training data, and shows the numbers of training and test errors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-10-answer
+#| echo: true
+fit <- svm(type ~ ., data = khan_train, kernel = "radial", cost = 10)
+tibble(
+  train_errors = sum(predict(fit, khan_train) != khan_train$type),
+  test_errors = sum(predict(fit, khan_test) != khan_test$type)
+)
+```
+
+###
+
+The radial kernel also fits the training data perfectly but misclassifies 10 of the 20 test samples, five times as many as the linear kernel. When the features already outnumber the samples, a linear boundary is flexible enough, and the extra flexibility of a radial kernel only adds variance.
+
+### Exercise 11
+
+Replace the code in that chunk so that it fits the linear SVM to the real training data at each cost from 0.00001 to 100, by powers of 10, and shows, for each cost, the number of support vectors and the training and test error rates. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gene-expression-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the linear SVM to the real training data at each cost from 0.00001 to 100, by powers of 10, and shows, for each cost, the number of support vectors and the training and test error rates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-11-answer
+#| echo: true
+tibble(cost = 10^(-5:2)) |>
+  mutate(
+    fit = map(cost, \(x) svm(type ~ ., data = khan_train, kernel = "linear", cost = x)),
+    support_vectors = map_int(fit, \(f) f$tot.nSV),
+    train_error = map_dbl(fit, \(f) mean(predict(f, khan_train) != khan_train$type)),
+    test_error = map_dbl(fit, \(f) mean(predict(f, khan_test) != khan_test$type))
+  ) |>
+  select(-fit)
+```
+
+###
+
+From a cost of 0.001 up, every row is identical: 58 support vectors, no training errors, and a 10% test error. Once the cost is high enough that no sample is allowed inside the margin, the classes are separable, so the solution is the maximal margin hyperplane, and raising the cost further changes nothing.
+
+### Exercise 12
+
+Replace the code in that chunk so that it plots the training and test error rates against the cost, with one line for each, and the cost on a log scale. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: gene-expression-data-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots the training and test error rates against the cost, with one line for each, and the cost on a log scale. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-12-answer
+#| echo: true
+#| fig-alt: "Line chart of error rate against cost on a log scale, from 0.00001 to 100, with one line for training error and one for test error. Both fall sharply between 0.00001 and 0.001, and then stay flat, training error at 0 and test error at 0.1."
+tibble(cost = 10^(-5:2)) |>
+  mutate(
+    fit = map(cost, \(x) svm(type ~ ., data = khan_train, kernel = "linear", cost = x)),
+    Training = map_dbl(fit, \(f) mean(predict(f, khan_train) != khan_train$type)),
+    Test = map_dbl(fit, \(f) mean(predict(f, khan_test) != khan_test$type))
+  ) |>
+  pivot_longer(c(Training, Test), names_to = "set", values_to = "error") |>
+  ggplot(aes(x = cost, y = error, color = set)) +
+  geom_line() +
+  scale_x_log10()
+```
+
+###
+
+At the smallest cost, 0.00001, the margin is so wide that all 63 samples are support vectors and the classifier calls every sample Ewing's sarcoma, the most common type, so it is wrong on 63.5% of training and 70% of test samples. By a cost of 0.001 both lines have flattened, and the y-axis shows proportions, which read more easily as percentages.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Add points at each cost, show the error rates as percentages and the costs as powers of 10. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: gene-expression-data-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Add points at each cost, show the error rates as percentages and the costs as powers of 10. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gene-expression-data-13-answer
+#| echo: true
+#| fig-alt: "Line chart with points of the error rate, in percent, against the cost of a linear SVM, from 10 to the minus 5 to 10 squared on a log scale, with one line for training and one for test samples of the Khan tumor data. From a cost of 10 to the minus 3 upward, training error stays at 0% and test error at 10%."
+tibble(cost = 10^(-5:2)) |>
+  mutate(
+    fit = map(cost, \(x) svm(type ~ ., data = khan_train, kernel = "linear", cost = x)),
+    Training = map_dbl(fit, \(f) mean(predict(f, khan_train) != khan_train$type)),
+    Test = map_dbl(fit, \(f) mean(predict(f, khan_test) != khan_test$type))
+  ) |>
+  pivot_longer(c(Training, Test), names_to = "set", values_to = "error") |>
+  ggplot(aes(x = cost, y = error, color = set)) +
+  geom_line() +
+  geom_point() +
+  scale_x_log10(breaks = 10^(-5:2), labels = scales::label_log()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Error Rate of a Linear SVM by Cost, Khan Tumor Data",
+    subtitle = "From a cost of 0.001 up, the SVM separates all 63 training samples and misclassifies\nthe same 2 of 20 test samples",
+    x = "Cost (log scale)",
+    y = "Misclassified samples",
+    color = "Samples",
+    caption = "Source: ISLR2 Khan data, from Khan et al. (2001), 2,308 genes"
+  )
+```
+
+###
+
+The flat stretch on the right is the maximal margin classifier of the first topic, reached once the cost is high enough, and on these data it is also the best classifier we found. The book's claim that the cost is no mere nuisance parameter holds on the left, where too small a cost turns a 10% error into 50% or worse.
+
+## Summary
+
+This tutorial covered Chapter 9, "Support Vector Machines," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how a hyperplane splits the feature space between two classes, how the maximal margin classifier and the support vector classifier choose that hyperplane, how the cost of violating the margin trades bias against variance, and how kernels let a support vector machine draw curved boundaries, while fitting all three to simulated points whose true boundary is known and to gene expression measurements from 83 childhood tumors.
+
+For the full theory, including how the optimization problems are solved, read Chapter 12 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which its authors offer free. For the tumor data, read [Khan and colleagues' paper](https://doi.org/10.1038/89044), which introduced them.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/support-vector-machines/blob/main/analysis.qmd
+```
+
+###
+
+Support vector machines also handle a numeric outcome, as *support vector regression*: instead of squaring every residual as least squares does, it ignores residuals smaller than some fixed amount and penalizes only the larger ones. **e1071**'s `svm()` fits it whenever the outcome is a number rather than a factor.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/support-vector-machines/
+```
+
+###
+
+When SVMs appeared in the mid-1990s they seemed new and mysterious, but the hinge-loss form shows them to be close cousins of logistic regression with a ridge penalty. Kernels are not unique to them either: logistic regression and other methods can use kernels too, although by tradition they are used far more often with SVMs.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "support-vector-machines")
+```
