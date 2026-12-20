@@ -157,6 +157,11 @@ Each chapter’s tutorial:
 - **KNN.** [`class::knn()`](https://rdrr.io/pkg/class/man/knn.html)
   breaks ties, and near-ties, at random, so every KNN chunk sets
   `set.seed(1)` and uses odd K; the prompt says why.
+- **Load MASS before the tidyverse**, so that dplyr’s `select()` is not
+  hidden; a drop says why.
+- **Models with many coefficients** (a Poisson model with month and hour
+  terms) may leave out `conf.int = TRUE`, whose profile intervals are
+  slow; the prompt says why.
 
 ## Discoveries already made
 
@@ -223,6 +228,34 @@ each tutorial’s findings when it is pushed.
   point. Simulated two-class data: Bayes error 0.135; KNN test error is
   lowest (about 0.167) near K = 11, while K = 1 has zero training error
   but 0.208 test error.
+- **Chapter 6.** Hitters: Mike Schmidt and Terry Kennedy are recorded
+  with 1-2 years and about 20 at-bats (data errors, kept); 10-fold CV is
+  lowest at 10 predictors but the one-standard-error rule picks Hits and
+  CRBI; ridge, lasso, PCR and PLS reach almost the same minimum error;
+  the lasso at the one-standard-error λ keeps 6 of 19 predictors, led by
+  career RBIs.
+- **Chapter 4.** Default: students look riskier only because they carry
+  larger balances (the sign flips with balance in the model); logistic
+  regression, LDA, QDA and naive Bayes flag different customers at 50%
+  but trace nearly the same ROC curve (AUC 0.945 to 0.950). Bikeshare:
+  the data cover 2011 only; no hour has zero riders; the linear model
+  predicts negative riders in 9.6% of hours; the additive Poisson model
+  gives days off the same rush-hour peaks as working days, and an
+  hour-by-working-day interaction more than halves its deviance. Weekly
+  is unused.
+- **Chapter 10.** Caravan: a 5-unit network overfits at low weight
+  decay; test cross-entropy is U-shaped in decay, best at 10 (0.200,
+  against logistic regression’s 0.221), and ridge or lasso logistic
+  regression nearly matches it (0.203). NYSE: a network with the day of
+  the week forecasts log volume no better than a linear AR(5) with the
+  day (test R² 45.4% against 46.0%); Monday has the lowest average
+  volume, against the chapter’s expectation.
+- **Chapter 13.** Simulated: Bonferroni and Holm hold the family-wise
+  error rate to 2.6% with power about 10%, while Benjamini-Hochberg
+  holds the false discovery rate to 2.5% with power 58%. Fund:
+  Bonferroni rejects none, Benjamini-Hochberg at q = 0.1 makes 146
+  discoveries, 129 of them among managers 1 to 200, and only 72 of the
+  146 have a positive mean.
 
 ## Departures from the guide
 
@@ -233,3 +266,8 @@ instead, and why. Mark a known gap that is not yet fixed *not yet done*.
   topic). A topic that compares several models fits each in its own
   chunk (“Start a new chunk that …”), since later chunks reuse the fits
   and `show_file()` shows only the last chunk (`tree-based-methods`).
+- **A dataset the chapter does not use, in `deep-learning`** (guide §7,
+  *Its data*). Chapter 10’s own classification data (MNIST, CIFAR-100,
+  IMDb) are too big to fit at render, and its Hitters example belongs to
+  Chapter 6, so the first topic uses `Caravan` (from Chapters 4 and 8 of
+  the book). The second topic uses the chapter’s own `NYSE`.

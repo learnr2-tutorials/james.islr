@@ -30,10 +30,18 @@ and submit evidence of each step.
   prediction intervals, dummy variables, interactions, residual and
   leverage plots, the Credit and Carseats data
 
+- **Classification** (classification): Chapter 4 — logistic regression,
+  LDA, QDA, naive Bayes, confusion matrices and ROC curves, Poisson
+  regression
+
 - **Resampling Methods** (resampling-methods): Chapter 5 — validation
   set approach, LOOCV and its leverage shortcut, k-fold
   cross-validation, the bootstrap for a portfolio weight and for
   regression standard errors
+
+- **Linear Model Selection and Regularization** (model-selection):
+  Chapter 6 — best subset and stepwise selection, Cp, BIC, adjusted
+  R-squared, cross-validation, ridge regression, the lasso, PCR, and PLS
 
 - **Moving Beyond Linearity** (moving-beyond-linearity): Chapter 7 —
   polynomial regression, step functions, regression and natural splines,
@@ -49,6 +57,10 @@ and submit evidence of each step.
   cost, polynomial and radial kernels, cross-validation with tune(),
   one-versus-one classification, gene expression data
 
+- **Deep Learning** (deep-learning): Chapter 10 — single-layer neural
+  networks, cross-entropy, weight decay, autoregression and nonlinear
+  autoregression, with CNNs, RNNs and document classification described
+
 - **Survival Analysis and Censored Data** (survival-analysis): Chapter
   11 — censoring, Kaplan-Meier curves, the log-rank test, Cox
   proportional hazards, concordance
@@ -57,6 +69,10 @@ and submit evidence of each step.
   principal components analysis, scaling, proportion of variance
   explained, matrix completion, hierarchical clustering and linkage,
   K-means clustering
+
+- **Multiple Testing** (multiple-testing): Chapter 13 — Type I and II
+  errors, family-wise error rate, Bonferroni and Holm, false discovery
+  rate and Benjamini-Hochberg, re-sampling p-values
 
 ## Running Tutorials
 

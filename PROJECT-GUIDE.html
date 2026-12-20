@@ -167,6 +167,10 @@
 <strong>Simulated data in its own chunk.</strong> A topic built on simulated data makes it, and any train/test split, in a data chunk; the prompt spells out the draw order (all of <code>x1</code>, then all of <code>x2</code>) so every student gets the same numbers. A dataset stored as a list (<code>Khan</code>) is turned into tibbles there too.</li>
 <li>
 <strong>KNN.</strong> <code><a href="https://rdrr.io/pkg/class/man/knn.html" class="external-link">class::knn()</a></code> breaks ties, and near-ties, at random, so every KNN chunk sets <code>set.seed(1)</code> and uses odd K; the prompt says why.</li>
+<li>
+<strong>Load MASS before the tidyverse</strong>, so that dplyr’s <code>select()</code> is not hidden; a drop says why.</li>
+<li>
+<strong>Models with many coefficients</strong> (a Poisson model with month and hour terms) may leave out <code>conf.int = TRUE</code>, whose profile intervals are slow; the prompt says why.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="discoveries-already-made">Discoveries already made<a class="anchor" aria-label="anchor" href="#discoveries-already-made"></a></h2>
@@ -189,12 +193,22 @@
 <strong>Chapter 9.</strong> Simulated circle: test errors out of 800 are 318 for a linear kernel, 8 for degree-2 polynomial, 22 for radial. Khan: from cost 0.001 to 100 the linear SVM is identical (0 training errors, the same 2 of 20 test errors, both neuroblastomas called Ewing’s sarcoma); with shuffled labels it still makes 0 training errors but 14 of 20 test errors.</li>
 <li>
 <strong>Chapter 2.</strong> College: Cazenovia College’s graduation rate is 118% (dropped); private colleges graduate 12.9 points more than public ones, but at the same out-of-state tuition the gap shrinks to about 1 point. Simulated two-class data: Bayes error 0.135; KNN test error is lowest (about 0.167) near K = 11, while K = 1 has zero training error but 0.208 test error.</li>
+<li>
+<strong>Chapter 6.</strong> Hitters: Mike Schmidt and Terry Kennedy are recorded with 1-2 years and about 20 at-bats (data errors, kept); 10-fold CV is lowest at 10 predictors but the one-standard-error rule picks Hits and CRBI; ridge, lasso, PCR and PLS reach almost the same minimum error; the lasso at the one-standard-error λ keeps 6 of 19 predictors, led by career RBIs.</li>
+<li>
+<strong>Chapter 4.</strong> Default: students look riskier only because they carry larger balances (the sign flips with balance in the model); logistic regression, LDA, QDA and naive Bayes flag different customers at 50% but trace nearly the same ROC curve (AUC 0.945 to 0.950). Bikeshare: the data cover 2011 only; no hour has zero riders; the linear model predicts negative riders in 9.6% of hours; the additive Poisson model gives days off the same rush-hour peaks as working days, and an hour-by-working-day interaction more than halves its deviance. Weekly is unused.</li>
+<li>
+<strong>Chapter 10.</strong> Caravan: a 5-unit network overfits at low weight decay; test cross-entropy is U-shaped in decay, best at 10 (0.200, against logistic regression’s 0.221), and ridge or lasso logistic regression nearly matches it (0.203). NYSE: a network with the day of the week forecasts log volume no better than a linear AR(5) with the day (test R² 45.4% against 46.0%); Monday has the lowest average volume, against the chapter’s expectation.</li>
+<li>
+<strong>Chapter 13.</strong> Simulated: Bonferroni and Holm hold the family-wise error rate to 2.6% with power about 10%, while Benjamini-Hochberg holds the false discovery rate to 2.5% with power 58%. Fund: Bonferroni rejects none, Benjamini-Hochberg at q = 0.1 makes 146 discoveries, 129 of them among managers 1 to 200, and only 72 of the 146 have a positive mean.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="departures-from-the-guide">Departures from the guide<a class="anchor" aria-label="anchor" href="#departures-from-the-guide"></a></h2>
 <p>Record any departure here: name the rule, say what this package does instead, and why. Mark a known gap that is not yet fixed <em>not yet done</em>.</p>
 <ul><li>
 <strong>One chunk per fitted model</strong> (guide §3, one working chunk per topic). A topic that compares several models fits each in its own chunk (“Start a new chunk that …”), since later chunks reuse the fits and <code>show_file()</code> shows only the last chunk (<code>tree-based-methods</code>).</li>
+<li>
+<strong>A dataset the chapter does not use, in <code>deep-learning</code></strong> (guide §7, <em>Its data</em>). Chapter 10’s own classification data (MNIST, CIFAR-100, IMDb) are too big to fit at render, and its Hitters example belongs to Chapter 6, so the first topic uses <code>Caravan</code> (from Chapters 4 and 8 of the book). The second topic uses the chapter’s own <code>NYSE</code>.</li>
 </ul></div>
 </div>
 

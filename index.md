@@ -84,6 +84,15 @@ Each is listed here when it is added.
   credit limit. The Carseats topic finds that sales depend on how far a
   store’s price sits below its competitor’s: each \$10 adds about 900
   seats, and a good shelf adds about 4,900.
+- *Classification* (“classification”). Chapter 4: logistic regression,
+  linear and quadratic discriminant analysis, naive Bayes, confusion
+  matrices, ROC curves, and Poisson regression. The Default topic finds
+  that students look riskier only because they carry larger balances,
+  and that four classifiers that flag different customers at 50% trace
+  nearly the same ROC curve (AUC 0.945 to 0.950). The Bikeshare topic
+  finds that the chapter’s Poisson model gives weekends and holidays the
+  same rush-hour peaks as working days, though on days off people ride
+  at midday.
 - *Resampling Methods* (“resampling-methods”). Chapter 5: the validation
   set approach, leave-one-out and k-fold cross-validation, and the
   bootstrap, using polynomial fits of mpg on horsepower in `Auto` and
@@ -95,6 +104,14 @@ Each is listed here when it is added.
   about 1 mpg near 100 horsepower but spread over 4 mpg at both ends,
   where cars are few, and that all of them turn upward near 190
   horsepower.
+- *Linear Model Selection and Regularization* (“model-selection”).
+  Chapter 6: best subset and stepwise selection, Cp, BIC, adjusted R²,
+  and 10-fold cross-validation on the Hitters salaries, finding that two
+  predictors (Hits and CRBI) come within one standard error of the best
+  ten-predictor model. Then ridge regression, the lasso, PCR and PLS on
+  the same folds, where every method reaches about the same error and
+  the lasso at the one-standard-error λ keeps 6 of 19 predictors, led by
+  career RBIs.
 - *Moving Beyond Linearity* (“moving-beyond-linearity”). Chapter 7:
   polynomials, step functions, regression and natural splines, smoothing
   splines, local regression, and generalized additive models, with
@@ -123,6 +140,15 @@ Each is listed here when it is added.
   misclassifies 318. The gene-expression topic finds that on the Khan
   tumor data, from a cost of 0.001 up, a linear SVM separates all 63
   training samples and misclassifies the same 2 of 20 test samples.
+- *Deep Learning* (“deep-learning”). Chapter 10: neural networks with
+  one hidden layer, cross-entropy and weight decay, and lagged
+  predictors for a time series. The Caravan topic finds that a 5-unit
+  network beats logistic regression on test customers only with heavy
+  weight decay (test cross-entropy 0.200 against 0.221), and that ridge
+  or lasso logistic regression nearly matches it (0.203). The NYSE topic
+  finds that a neural network forecasts daily trading volume no better
+  than a linear autoregression with the day of the week (test R² 45.4%
+  against 46.0%).
 - *Survival Analysis and Censored Data* (“survival-analysis”). Chapter
   11: censoring, Kaplan-Meier curves, the log-rank test, and Cox’s
   proportional hazards model. The BrainCancer topic finds that
@@ -140,3 +166,13 @@ Each is listed here when it is added.
   component. The NCI60 topic finds that two of the seven breast cancer
   cell lines group with the melanomas under complete linkage, K-means
   and PCA alike.
+- *Multiple Testing* (“multiple-testing”). Chapter 13: Type I errors,
+  the family-wise error rate and the false discovery rate, the
+  Bonferroni, Holm and Benjamini-Hochberg procedures, and a re-sampling
+  p-value. The simulated topic, where the true nulls are known, finds
+  that Bonferroni and Holm hold the family-wise error rate to 2.6% while
+  Benjamini-Hochberg holds the false discovery rate to 2.5% and finds
+  more than five times as many real effects. The Fund topic finds that
+  129 of Benjamini-Hochberg’s 146 discoveries are among the first 200 of
+  2,000 simulated managers, and that half of the discoveries trailed the
+  market.
