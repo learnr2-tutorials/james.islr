@@ -157,8 +157,19 @@ tutorial's findings when it is pushed.
   (87 of 88 unpublished trials have impact 0); the log-rank test of positive
   results hides the effect because of confounding by clinical endpoint, and a Cox
   model with both gives a hazard ratio of about 1.75.
+- **Chapter 8.** OJ: a pruned four-leaf tree uses only LoyalCH and PriceDiff (a
+  5-cent gap tips the middle band of loyalty), with test error 17.8%. Boston: medv
+  is capped at 50 (16 tracts); test MSE falls from 35.3 (single tree) and 27.6
+  (linear) to 15.9 (BART); the 11 capped test tracts cause 23% to 55% of each
+  model's test error and explain why bagging's out-of-bag error is half its test
+  error.
 
 ## Departures from the guide
 
-None yet. Record any departure here: name the rule, say what this package does
+Record any departure here: name the rule, say what this package does
 instead, and why. Mark a known gap that is not yet fixed *not yet done*.
+
+- **One chunk per fitted model** (guide §3, one working chunk per topic). A topic
+  that compares several models fits each in its own chunk ("Start a new chunk
+  that ..."), since later chunks reuse the fits and `show_file()` shows only the
+  last chunk (`tree-based-methods`).

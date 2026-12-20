@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 8, *Tree-Based Methods* (`tree-based-
+  methods`).
+
 * Added the tutorial for Chapter 11, *Survival Analysis and Censored Data*
   (`survival-analysis`).
 

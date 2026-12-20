@@ -1,0 +1,1147 @@
+---
+title: "Tree-Based Methods"
+subtitle: "Regression and classification trees, pruning, bagging, random forests, boosting, and BART, with orange juice purchases and Boston home values."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 8
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(tree)
+library(randomForest)
+library(gbm)
+library(BART)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 8, "Tree-Based Methods," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how a decision tree cuts the predictor space into boxes, how cross-validation decides how far to prune it, and how bagging, random forests, boosting, and BART, short for Bayesian additive regression trees, average many trees into one prediction, while growing a tree for orange juice purchases and comparing six models of Boston home values.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `tree-based-methods`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Tree-Based Methods"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named tree-based-methods. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Tree-Based Methods\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+A decision tree predicts by asking a series of yes-or-no questions about the predictors, such as "is the house larger than seven rooms?", and giving every observation that ends in the same place the same prediction. That prediction is the average outcome of the training observations there, for a number, or their most common class, for a category.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, **[tree](https://cran.r-project.org/package=tree)**, **[randomForest](https://cran.r-project.org/package=randomForest)**, **[gbm](https://github.com/gbm-developers/gbm)**, and **[BART](https://cran.r-project.org/package=BART)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, tree, randomForest, gbm, and BART, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(tree)
+library(randomForest)
+library(gbm)
+library(BART)
+```
+
+###
+
+**tree** grows and prunes single trees, **randomForest** fits bagged trees and random forests, **gbm** fits boosted trees, and **BART** fits Bayesian additive regression trees. Other packages do the same jobs, such as **rpart**, which ships with R, for single trees, and **ranger** and **xgboost** for fast forests and boosting.
+
+## Decision trees
+
+`OJ` records 1,070 purchases of orange juice, each of either Citrus Hill or Minute Maid, along with the prices and discounts on offer that day. We grow a classification tree that predicts which brand a customer buys, and then prune it.
+
+### Exercise 1
+
+Add a new chunk that prints `OJ` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints OJ as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-1-answer
+#| echo: true
+OJ |>
+  as_tibble()
+```
+
+###
+
+Each row is one purchase, and `Purchase` is the output: `CH` for Citrus Hill or `MM` for Minute Maid. Since it is a category, a tree that predicts it is a *classification tree*, with $n = 1{,}070$ observations and $p = 17$ predictors.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::OJ`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: decision-trees-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::OJ. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     The data contains 1070 purchases where the customer either
+     purchased Citrus Hill or Minute Maid Orange Juice. A number of
+     characteristics of the customer and product are recorded.
+
+Source:
+
+     Stine, Robert A., Foster, Dean P., Waterman, Richard P. Business
+     Analysis Using Regression (1998). Published by Springer.
+```
+
+###
+
+The page calls `LoyalCH` "Customer brand loyalty for CH" but never says how it was measured, and if it counted the very purchase we predict, it would be *leakage*. `StoreID`, `STORE`, and `Store7` record the same store three ways.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows, for each brand in `Purchase`, the number of purchases and the average `LoyalCH`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for each brand in Purchase, the number of purchases and the average LoyalCH. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-3-answer
+#| echo: true
+OJ |>
+  summarize(purchases = n(), loyalty = mean(LoyalCH), .by = Purchase)
+```
+
+###
+
+Citrus Hill accounts for 653 of the 1,070 purchases, 61.0%, so a rule that always guesses Citrus Hill has an error rate of 39.0%, the number any classifier must beat. Buyers of Citrus Hill score 0.72 on `LoyalCH` on average, and buyers of Minute Maid 0.32, a gap the tree will find at once.
+
+### Exercise 4
+
+Replace the code in that chunk so that it sets the seed to 1, puts a random sample of 800 purchases into a training set, `oj_train`, and the other 270 into a test set, `oj_test`, and then counts the purchases of each brand in `oj_test`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it sets the seed to 1, puts a random sample of 800 purchases into a training set, oj_train, and the other 270 into a test set, oj_test, and then counts the purchases of each brand in oj_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-4-answer
+#| echo: true
+set.seed(1)
+train <- sample(nrow(OJ), 800)
+oj_train <- OJ |>
+  slice(train)
+oj_test <- OJ |>
+  slice(-train)
+
+oj_test |>
+  count(Purchase)
+```
+
+###
+
+The test set holds 168 Citrus Hill and 102 Minute Maid purchases, so guessing Citrus Hill every time would be wrong on 37.8% of them. The tree never sees these 270 rows while it grows, which makes its error on them an honest estimate of its error on new purchases.
+
+### Exercise 5
+
+Start a new chunk that fits a classification tree to `oj_train`, with **tree**, predicting `Purchase` from every other column, and saves it as `oj_tree`. Show the tree's summary. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-5
+#| echo: false
+learnr2::question(
+  "Start a new chunk that fits a classification tree to oj_train, with tree, predicting Purchase from every other column, and saves it as oj_tree. Show the tree's summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-5-answer
+#| echo: true
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+
+summary(oj_tree)
+```
+
+###
+
+The tree has 9 leaves, uses 5 of the 17 predictors, and misclassifies 127 of the 800 training purchases, 15.9%. The deviance it reports is $-2\sum_m\sum_k n_{mk}\log\hat{p}_{mk}$, where $n_{mk}$ counts the training purchases of class $k$ in leaf $m$ and $\hat{p}_{mk}$ is their share, so a leaf holding only one brand adds nothing to it.
+
+### Exercise 6
+
+Replace the summary with a printout of `oj_tree` itself. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-6
+#| echo: false
+learnr2::question(
+  "Replace the summary with a printout of oj_tree itself. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-6-answer
+#| echo: true
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+
+oj_tree
+```
+
+###
+
+Each line is a node: its split, the number of training purchases in it, its deviance, its predicted brand, and the shares of CH and MM, which are the $\hat{p}_{mk}$. The tree chose each split to make the *Gini index*, $G = \sum_{k=1}^{K}\hat{p}_{mk}(1 - \hat{p}_{mk})$, small: it is $2 \times 0.606 \times 0.394 = 0.477$ at the root but only $2 \times 0.958 \times 0.042 = 0.081$ in node 7, the most loyal Citrus Hill buyers.
+
+### Exercise 7
+
+Replace the printout with a drawing of the tree, with each split labeled. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: decision-trees-7
+#| echo: false
+learnr2::question(
+  "Replace the printout with a drawing of the tree, with each split labeled. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-7-answer
+#| echo: true
+#| fig-alt: "Tree diagram with LoyalCH < 0.5036 at the top. Its left branch splits again on LoyalCH, PriceDiff, and SpecialCH, and its right branch on LoyalCH, ListPriceDiff, and PctDiscMM, ending in nine leaves labeled CH or MM."
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+
+plot(oj_tree)
+text(oj_tree, pretty = 0)
+```
+
+###
+
+Trees are drawn upside down: the root split, `LoyalCH < 0.5036`, sits at the top, a purchase goes left when the condition is true, and the nine *leaves* at the bottom give the predictions. The split at `LoyalCH < 0.0356415` ends in two MM leaves, so it changes no prediction, but one leaf is 98.3% Minute Maid and the other 80.5%, a gain in purity that the Gini index rewards and the error rate cannot see.
+
+### Exercise 8
+
+Replace the drawing with a count of the test purchases by actual brand and by the brand `oj_tree` predicts for them. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-8
+#| echo: false
+learnr2::question(
+  "Replace the drawing with a count of the test purchases by actual brand and by the brand oj_tree predicts for them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-8-answer
+#| echo: true
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+
+oj_test |>
+  mutate(prediction = predict(oj_tree, oj_test, type = "class")) |>
+  count(Purchase, prediction)
+```
+
+###
+
+The tree gets 8 + 38 = 46 of the 270 test purchases wrong, an error rate of 17.0%, against 15.9% on the training data and 37.8% for always guessing Citrus Hill. Most of its mistakes are Minute Maid buyers it called Citrus Hill.
+
+### Exercise 9
+
+Replace the count with a tibble that compares pruned versions of `oj_tree` by 10-fold cross-validation, using the misclassification error to guide the pruning. Set the seed to 1 first. Show each tree's size, its number of cross-validation errors, and the cost-complexity parameter. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-9
+#| echo: false
+learnr2::question(
+  "Replace the count with a tibble that compares pruned versions of oj_tree by 10-fold cross-validation, using the misclassification error to guide the pruning. Set the seed to 1 first. Show each tree's size, its number of cross-validation errors, and the cost-complexity parameter. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-9-answer
+#| echo: true
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+
+set.seed(1)
+cv.tree(oj_tree, FUN = prune.misclass) |>
+  with(tibble(size, errors = dev, alpha = k))
+```
+
+###
+
+*Cost complexity pruning* picks, for each value of $\alpha$, the subtree $T$ that minimizes the training error plus a penalty of $\alpha|T|$, where $|T|$ is the number of leaves, so a larger `alpha` gives a smaller tree. The 9- and 8-leaf trees make 145 cross-validation errors, while the 7- and 4-leaf trees make 146, just one more.
+
+### Exercise 10
+
+Change the code so that it prunes `oj_tree` to four leaves, again using misclassification error, saves the result as `oj_pruned`, and prints it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-10
+#| echo: false
+learnr2::question(
+  "Change the code so that it prunes oj_tree to four leaves, again using misclassification error, saves the result as oj_pruned, and prints it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-10-answer
+#| echo: true
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+oj_pruned <- prune.misclass(oj_tree, best = 4)
+
+oj_pruned
+```
+
+###
+
+The pruned tree keeps the top of the full tree and uses only two predictors: purchases with `LoyalCH` below 0.281 go to Minute Maid, those above 0.504 to Citrus Hill, and in between `PriceDiff` decides. Fewer leaves give a model with less variance that anyone can read, at the cost of a little bias.
+
+### Exercise 11
+
+Replace the printout with a count of the test purchases by actual brand and by the brand `oj_pruned` predicts. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: decision-trees-11
+#| echo: false
+learnr2::question(
+  "Replace the printout with a count of the test purchases by actual brand and by the brand oj_pruned predicts. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-11-answer
+#| echo: true
+oj_tree <- tree(Purchase ~ ., data = oj_train)
+oj_pruned <- prune.misclass(oj_tree, best = 4)
+
+oj_test |>
+  mutate(prediction = predict(oj_pruned, oj_test, type = "class")) |>
+  count(Purchase, prediction)
+```
+
+###
+
+The four-leaf tree misclassifies 7 + 41 = 48 test purchases, 17.8%, only two more than the nine-leaf tree. Each leaf is a box in predictor space, so the whole model fits on one plot of `LoyalCH` against `PriceDiff`.
+
+### Exercise 12
+
+Replace the code in that chunk so that it makes a scatter plot of `PriceDiff` against `LoyalCH` for the test purchases, colored by `Purchase`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: decision-trees-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of PriceDiff against LoyalCH for the test purchases, colored by Purchase. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-12-answer
+#| echo: true
+#| fig-alt: "Scatterplot of PriceDiff, from about -0.7 to 0.6, against LoyalCH, from 0 to 1, for 270 test purchases colored CH or MM. MM points crowd the left side and CH points the right, and the points fall on horizontal rows because prices come in whole cents."
+oj_test |>
+  ggplot(aes(x = LoyalCH, y = PriceDiff, color = Purchase)) +
+  geom_point()
+```
+
+###
+
+Minute Maid buyers crowd the left of the plot and Citrus Hill buyers the right, with a mixed band in the middle. `PriceDiff` is Minute Maid's sale price minus Citrus Hill's, in dollars, so points above zero are days when Minute Maid cost more.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Add dashed lines at the pruned tree's splits: vertical lines at `LoyalCH` of 0.281 and 0.504, and a horizontal segment at a `PriceDiff` of 0.05 between them. Show the brands by their full names, and `PriceDiff` in dollars. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: decision-trees-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Add dashed lines at the pruned tree's splits: vertical lines at LoyalCH of 0.281 and 0.504, and a horizontal segment at a PriceDiff of 0.05 between them. Show the brands by their full names, and PriceDiff in dollars. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: decision-trees-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the price gap, Minute Maid minus Citrus Hill, against loyalty to Citrus Hill for 270 test purchases, colored by brand, with dashed lines at loyalty 0.281 and 0.504 and a dashed segment at a gap of 5 cents between them. Loyalty decides most purchases, and in the middle band a price gap of 5 cents tips the choice."
+oj_test |>
+  mutate(Purchase = if_else(Purchase == "CH", "Citrus Hill", "Minute Maid")) |>
+  ggplot(aes(x = LoyalCH, y = PriceDiff)) +
+  geom_point(aes(color = Purchase), alpha = 0.7) +
+  geom_vline(xintercept = c(0.281, 0.504), linetype = "dashed") +
+  annotate("segment", x = 0.281, xend = 0.504, y = 0.05, yend = 0.05,
+           linetype = "dashed") +
+  scale_y_continuous(labels = scales::label_dollar()) +
+  theme_minimal() +
+  labs(
+    title = "Orange Juice Purchases by Brand Loyalty and Price Gap",
+    subtitle = "Loyalty decides most purchases, and in the middle band a price gap\nof 5 cents tips the choice",
+    x = "Loyalty to Citrus Hill",
+    y = "Minute Maid's price minus Citrus Hill's",
+    color = "Brand bought",
+    caption = "Source: ISLR2 OJ data, 270 test purchases. Dashed lines: the pruned tree's splits."
+  )
+```
+
+###
+
+The plot is the tree: each of the four boxes gets one prediction, which is what the book means by a model of the form $f(X) = \sum_{m=1}^{M} c_m \cdot 1(X \in R_m)$. The box above the segment holds 19 Citrus Hill and 17 Minute Maid test buyers, so its call is barely better than a coin toss.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Grow and prune a tree for orange juice purchases
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: decision-trees-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Grow and prune a tree for orange juice purchases In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Grow and prune a tree for orange juice purchases
+3f7a9b1 Create analysis.qmd
+1d06e5c Initial commit
+```
+
+###
+
+Boxes with edges parallel to the axes suit this problem, because the purchase turns on thresholds in two predictors. When the true boundary is a slanted line, a linear method such as logistic regression will usually beat a tree, which can only approximate the slant with a staircase of boxes.
+
+## Tree ensembles
+
+`Boston` records the median home value, `medv`, and 12 traits of 506 census tracts around Boston. A single tree predicts it poorly, so we combine hundreds of trees in four ways and compare their errors on tracts they have not seen.
+
+### Exercise 1
+
+Add a new chunk that prints `Boston` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Boston as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-1-answer
+#| echo: true
+Boston |>
+  as_tibble()
+```
+
+###
+
+Here $n = 506$ and $p = 12$, with `medv` as the output, so a tree that predicts it is a *regression tree*. `rm` is the average number of rooms per home, and `lstat` the percentage of residents of lower socioeconomic status.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Boston`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: tree-ensembles-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Boston. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A data set containing housing values in 506 suburbs of Boston.
+
+Source:
+
+     This dataset was obtained from, and is slightly modified from, the
+     Boston dataset that is part of the MASS library.  References are
+     available in the MASS library.
+```
+
+###
+
+The data come from the 1970 census, gathered by Harrison and Rubinfeld for a 1978 study of what clean air is worth to home buyers. The **ISLR2** version drops one of the 14 columns in the **MASS** version, and `medv` is in thousands of dollars.
+
+### Exercise 3
+
+Replace the code in that chunk so that it makes a histogram of `medv`, with bars one unit wide. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tree-ensembles-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a histogram of medv, with bars one unit wide. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-3-answer
+#| echo: true
+#| fig-alt: "Histogram of medv, in thousands of dollars, from 5 to 50. Most tracts fall between about 10 and 35, with a peak near 20 to 25, and the bars thin out above 35 until a single tall bar at exactly 50."
+Boston |>
+  ggplot(aes(x = medv)) +
+  geom_histogram(binwidth = 1)
+```
+
+###
+
+The bars thin out above \$35,000, then jump at exactly \$50,000. A spike at the largest value is a sign that higher values were cut off, not that many tracts happened to sit there.
+
+### Exercise 4
+
+Replace the code in that chunk so that it counts the tracts with a `medv` of exactly 50. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the tracts with a medv of exactly 50. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-4-answer
+#| echo: true
+Boston |>
+  count(medv == 50)
+```
+
+###
+
+Sixteen tracts sit at exactly \$50,000, while only 15 fall anywhere between \$40,000 and \$50,000, so \$50,000 is a cap: any higher median was recorded as \$50,000. A model trained on these values learns the cap, not the true price of the costliest neighborhoods.
+
+### Exercise 5
+
+Replace the code in that chunk so that it sets the seed to 1, puts a random half of the 506 tracts into a training set, `boston_train`, and the other half into a test set, `boston_test`, and then counts the tracts in `boston_test` with a `medv` of exactly 50. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it sets the seed to 1, puts a random half of the 506 tracts into a training set, boston_train, and the other half into a test set, boston_test, and then counts the tracts in boston_test with a medv of exactly 50. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-5-answer
+#| echo: true
+set.seed(1)
+train <- sample(nrow(Boston), nrow(Boston) / 2)
+boston_train <- Boston |>
+  slice(train)
+boston_test <- Boston |>
+  slice(-train)
+
+boston_test |>
+  count(medv == 50)
+```
+
+###
+
+By chance, 11 of the 16 capped tracts landed in the test half, leaving only 5 for the models to learn from. Each half has 253 tracts.
+
+### Exercise 6
+
+Start a new chunk that fits a regression tree to `boston_train`, with **tree**, predicting `medv` from every other column, saves it as `boston_tree`, and prints it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-6
+#| echo: false
+learnr2::question(
+  "Start a new chunk that fits a regression tree to boston_train, with tree, predicting medv from every other column, saves it as boston_tree, and prints it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-6-answer
+#| echo: true
+boston_tree <- tree(medv ~ ., data = boston_train)
+
+boston_tree
+```
+
+###
+
+At every step the tree tried each predictor $X_j$ and cutpoint $s$, and kept the pair whose two halves, $\{X \mid X_j < s\}$ and $\{X \mid X_j \geq s\}$, had the smallest residual sum of squares, $\sum_{j=1}^{J}\sum_{i \in R_j}(y_i - \hat{y}_{R_j})^2$. The first cut is at 6.96 rooms, and the largest prediction, for the 15 tracts with more than 7.55 rooms, is \$45,380, so this tree can never predict the cap of \$50,000.
+
+### Exercise 7
+
+Add to the chunk a linear regression of `medv` on every other column of `boston_train`, saved as `boston_lm`. Replace the printout with the test mean squared error of the tree and of the linear regression, side by side. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-7
+#| echo: false
+learnr2::question(
+  "Add to the chunk a linear regression of medv on every other column of boston_train, saved as boston_lm. Replace the printout with the test mean squared error of the tree and of the linear regression, side by side. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-7-answer
+#| echo: true
+boston_tree <- tree(medv ~ ., data = boston_train)
+boston_lm <- lm(medv ~ ., data = boston_train)
+
+boston_test |>
+  mutate(
+    tree = predict(boston_tree, boston_test),
+    linear = predict(boston_lm, boston_test)
+  ) |>
+  summarize(across(c(tree, linear), \(prediction) mean((prediction - medv)^2)))
+```
+
+###
+
+The tree's test MSE is 35.29, so its typical miss is $\sqrt{35.29} = 5.94$, or \$5,940, while linear regression's is 27.65, about \$5,258. Trees are easy to read but often predict less well than simpler models, and they are unstable: a different random half would grow a different tree.
+
+### Exercise 8
+
+Start a new chunk that sets the seed to 1, fits a bagged model to `boston_train` with **randomForest**, letting every split consider all 12 predictors, saves it as `boston_bag`, and prints it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-8
+#| echo: false
+learnr2::question(
+  "Start a new chunk that sets the seed to 1, fits a bagged model to boston_train with randomForest, letting every split consider all 12 predictors, saves it as boston_bag, and prints it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-8-answer
+#| echo: true
+set.seed(1)
+boston_bag <- randomForest(medv ~ ., data = boston_train, mtry = 12)
+
+boston_bag
+```
+
+###
+
+*Bagging* grows a deep tree on each of $B = 500$ bootstrap samples of the training data and averages them, $\hat{f}_{\text{bag}}(x) = \frac{1}{B}\sum_{b=1}^{B}\hat{f}^{*b}(x)$, which keeps each tree's low bias while cutting its variance. Each tree leaves out about a third of the tracts, and predicting each tract from the trees that never saw it gives the *out-of-bag* (OOB) error shown here, an MSE of 11.20, with no test set needed.
+
+### Exercise 9
+
+Start a new chunk that sets the seed to 1 and fits a random forest to `boston_train`, with **randomForest**'s default number of predictors per split, saved as `boston_rf`. Show its variable importance as a tibble, sorted from most to least important. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-9
+#| echo: false
+learnr2::question(
+  "Start a new chunk that sets the seed to 1 and fits a random forest to boston_train, with randomForest's default number of predictors per split, saved as boston_rf. Show its variable importance as a tibble, sorted from most to least important. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-9-answer
+#| echo: true
+set.seed(1)
+boston_rf <- randomForest(medv ~ ., data = boston_train)
+
+importance(boston_rf) |>
+  as_tibble(rownames = "variable") |>
+  arrange(desc(IncNodePurity))
+```
+
+###
+
+A *random forest* lets each split choose from only a random $m$ of the $p$ predictors, here $m = 4$, about $p/3$, the default for regression. This keeps `rm` from taking the first split of nearly every tree, so the trees differ more and their average varies less, and `IncNodePurity`, the RSS removed by each predictor's splits, shows `rm` (6,806) and `lstat` (5,671) far ahead of the rest.
+
+### Exercise 10
+
+Start a new chunk that sets the seed to 1 and fits a boosted model to `boston_train` with **gbm**, for a numeric outcome, with 5,000 trees of depth 4, saved as `boston_boost`. Show each predictor's relative influence as a tibble, without the plot. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-10
+#| echo: false
+learnr2::question(
+  "Start a new chunk that sets the seed to 1 and fits a boosted model to boston_train with gbm, for a numeric outcome, with 5,000 trees of depth 4, saved as boston_boost. Show each predictor's relative influence as a tibble, without the plot. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-10-answer
+#| echo: true
+set.seed(1)
+boston_boost <- gbm(medv ~ ., data = boston_train, distribution = "gaussian",
+                    n.trees = 5000, interaction.depth = 4)
+
+summary(boston_boost, plotit = FALSE) |>
+  as_tibble()
+```
+
+###
+
+*Boosting* grows its trees one after another, each a small tree fitted to the residuals $r_i$ of the trees before it, and adds a shrunken copy to the model, $\hat{f}(x) \leftarrow \hat{f}(x) + \lambda\hat{f}^b(x)$, so the fit improves slowly where it is worst. The book gives 0.001 as **gbm**'s default for the shrinkage $\lambda$, but the current default is 0.1, and here `rm` and `lstat` carry 44.5% and 32.7% of the influence.
+
+### Exercise 11
+
+Start a new chunk that sets the seed to 1 and fits BART to `boston_train` with **BART**, for a numeric outcome, giving it the predictors of `boston_test` so that it predicts those tracts too. Save it as `boston_bart`. The fit prints a long progress report, so keep that out of the page with `#| results: hide`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-11
+#| echo: false
+learnr2::question(
+  "Start a new chunk that sets the seed to 1 and fits BART to boston_train with BART, for a numeric outcome, giving it the predictors of boston_test so that it predicts those tracts too. Save it as boston_bart. The fit prints a long progress report, so keep that out of the page with #| results: hide. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-11-answer
+#| echo: true
+#| results: hide
+set.seed(1)
+boston_bart <- gbart(
+  x.train = boston_train |> select(-medv),
+  y.train = boston_train$medv,
+  x.test = boston_test |> select(-medv)
+)
+```
+
+###
+
+BART keeps $K$ trees, here the default of 200, and in each iteration it nudges each tree, growing or pruning a branch or changing its leaf values, to better fit the residual the other trees leave. It runs 1,100 iterations, throws away the first $L = 100$ as burn-in, and averages the rest, $\hat{f}(x) = \frac{1}{B - L}\sum_{b = L + 1}^{B}\hat{f}^b(x)$.
+
+### Exercise 12
+
+Start a new chunk that predicts `medv` for the test tracts with all six models (the single tree, linear regression, bagging, the random forest, boosting with all 5,000 trees, and BART) and shows each model's test mean squared error, one row per model. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: tree-ensembles-12
+#| echo: false
+learnr2::question(
+  "Start a new chunk that predicts medv for the test tracts with all six models (the single tree, linear regression, bagging, the random forest, boosting with all 5,000 trees, and BART) and shows each model's test mean squared error, one row per model. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-12-answer
+#| echo: true
+boston_test |>
+  mutate(
+    `Single tree` = predict(boston_tree, boston_test),
+    `Linear regression` = predict(boston_lm, boston_test),
+    Bagging = predict(boston_bag, boston_test),
+    `Random forest` = predict(boston_rf, boston_test),
+    Boosting = predict(boston_boost, boston_test, n.trees = 5000),
+    BART = boston_bart$yhat.test.mean
+  ) |>
+  pivot_longer(`Single tree`:BART, names_to = "model", values_to = "prediction") |>
+  summarize(mse = mean((prediction - medv)^2), .by = model)
+```
+
+###
+
+Every ensemble beats both the single tree and linear regression, and BART's 15.9 is less than half the tree's 35.3. The bagged model's test MSE of 23.5 is twice its OOB estimate of 11.20, and the split explains much of the gap: the test half holds 11 capped tracts and the training half only 5.
+
+### Exercise 13
+
+Change the code so that it splits each model's test mean squared error into the part that comes from the 11 capped tracts and the part from the other 242, so that the two parts add up to the whole, and plots them as stacked horizontal bars, one bar per model. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tree-ensembles-13
+#| echo: false
+learnr2::question(
+  "Change the code so that it splits each model's test mean squared error into the part that comes from the 11 capped tracts and the part from the other 242, so that the two parts add up to the whole, and plots them as stacked horizontal bars, one bar per model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-13-answer
+#| echo: true
+#| fig-alt: "Stacked horizontal bar chart of test mean squared error, from 0 to about 35, for six models, with each bar split into the part from capped tracts and the part from the rest. The capped part is between about 4 and 13 for every model, a large share of each bar."
+boston_test |>
+  mutate(
+    `Single tree` = predict(boston_tree, boston_test),
+    `Linear regression` = predict(boston_lm, boston_test),
+    Bagging = predict(boston_bag, boston_test),
+    `Random forest` = predict(boston_rf, boston_test),
+    Boosting = predict(boston_boost, boston_test, n.trees = 5000),
+    BART = boston_bart$yhat.test.mean
+  ) |>
+  pivot_longer(`Single tree`:BART, names_to = "model", values_to = "prediction") |>
+  mutate(tract = if_else(medv == 50, "Capped at $50,000", "Below the cap")) |>
+  summarize(mse = sum((prediction - medv)^2) / nrow(boston_test), .by = c(model, tract)) |>
+  ggplot(aes(x = mse, y = model, fill = tract)) +
+  geom_col()
+```
+
+###
+
+The 11 capped tracts are 4% of the test set, yet they add 13.3 to the single tree's 35.3, and 10.5 to the random forest's 19.0, more than half of it. Boosting and BART lose the least there, 4.3 and 6.1, because they come closest to predicting the cap.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Order the models by their total error, with the largest at the top. Add a title, an axis label, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: tree-ensembles-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Order the models by their total error, with the largest at the top. Add a title, an axis label, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: tree-ensembles-14-answer
+#| echo: true
+#| fig-alt: "Stacked horizontal bar chart of test mean squared error for six models of Boston home values, ordered from the single tree (about 35) at the top through linear regression, bagging, random forest, and boosting to BART (about 16) at the bottom, with each bar split into capped and uncapped tracts. Every ensemble beats linear regression and the single tree, and the 11 capped tracts cause about a quarter to a half of each model's error."
+boston_test |>
+  mutate(
+    `Single tree` = predict(boston_tree, boston_test),
+    `Linear regression` = predict(boston_lm, boston_test),
+    Bagging = predict(boston_bag, boston_test),
+    `Random forest` = predict(boston_rf, boston_test),
+    Boosting = predict(boston_boost, boston_test, n.trees = 5000),
+    BART = boston_bart$yhat.test.mean
+  ) |>
+  pivot_longer(`Single tree`:BART, names_to = "model", values_to = "prediction") |>
+  mutate(tract = if_else(medv == 50, "Capped at $50,000", "Below the cap")) |>
+  summarize(mse = sum((prediction - medv)^2) / nrow(boston_test), .by = c(model, tract)) |>
+  ggplot(aes(x = mse, y = fct_reorder(model, mse, sum), fill = tract)) +
+  geom_col() +
+  theme_minimal() +
+  labs(
+    title = "Test Error of Six Models of Boston Home Values",
+    subtitle = "Every ensemble beats linear regression and the single tree, but 11 tracts\ncapped at $50,000 cause a quarter to a half of each model's error",
+    x = "Test mean squared error",
+    y = NULL,
+    fill = "Tracts",
+    caption = "Source: ISLR2 Boston data, 1970 census, 253 test tracts"
+  )
+```
+
+###
+
+Each ensemble here fits in about a second, because the training half has only 253 tracts, so we kept the lab's sizes of 500 trees for the forests, 5,000 for boosting, and 1,100 BART iterations. On data hundreds of times larger, fit fewer trees or cache the chunk, and remember that no model can learn a price the data never recorded.
+
+## Summary
+
+This tutorial covered Chapter 8, "Tree-Based Methods," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how a decision tree cuts the predictor space into boxes, how cross-validation decides how far to prune it, and how bagging, random forests, boosting, and BART, short for Bayesian additive regression trees, average many trees into one prediction, while growing a tree for orange juice purchases and comparing six models of Boston home values.
+
+For the full theory of trees, forests, and boosting, read Chapters 9, 10, and 15 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which its authors offer free. For BART itself, read Chipman, George, and McCulloch, ["BART: Bayesian Additive Regression Trees"](https://doi.org/10.1214/09-AOAS285) (*Annals of Applied Statistics*, 2010).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/tree-based-methods/blob/main/analysis.qmd
+```
+
+###
+
+Bagging and random forests grow their trees independently on bootstrap samples, while boosting and BART grow them in sequence on the original data, each tree working on what the others leave unexplained. BART also perturbs its trees at random, which helps it explore more possible models without overfitting.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/tree-based-methods/
+```
+
+###
+
+An ensemble trades the single tree's readable diagram for accuracy, and importance measures such as `IncNodePurity` give back only part of that view. When an AI hands you a random forest, ask which predictors drive it and how it does on data it never saw, not how well it fits the data it learned from.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "tree-based-methods")
+```

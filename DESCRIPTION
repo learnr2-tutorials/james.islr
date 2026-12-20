@@ -25,14 +25,18 @@ URL: https://learnr2-tutorials.github.io/james.islr/, https://github.com/learnr2
 Imports:
     learnr2
 Suggests:
+    BART,
     boot,
     broom,
+    gbm,
     ISLR2,
     knitr,
     quarto,
+    randomForest,
     scales,
     survival,
     testthat,
-    tidyverse
+    tidyverse,
+    tree
 SystemRequirements: Quarto command line tool
     (https://github.com/quarto-dev/quarto-cli).
