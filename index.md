@@ -67,6 +67,14 @@ Each is listed here when it is added.
   separate band above \$250,000 at every age from 26 to 66. The Smarket
   topic finds that in every year from 2001 to 2005 the S&P 500 rose more
   often after a down day than after an up day.
+- *Linear Regression* (“linear-regression”). Chapter 3: least squares,
+  standard errors, t- and F-tests, dummy variables, interactions, and
+  residual and leverage plots, through two of the chapter’s simulated
+  datasets. The Credit topic finds that income goes with higher balances
+  on its own, but with lower balances among customers who have the same
+  credit limit. The Carseats topic finds that sales depend on how far a
+  store’s price sits below its competitor’s: each \$10 adds about 900
+  seats, and a good shelf adds about 4,900.
 - *Resampling Methods* (“resampling-methods”). Chapter 5: the validation
   set approach, leave-one-out and k-fold cross-validation, and the
   bootstrap, using polynomial fits of mpg on horsepower in `Auto` and
