@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 11, *Survival Analysis and Censored Data*
+  (`survival-analysis`).
+
 * Added the tutorial for Chapter 3, *Linear Regression* (`linear-regression`).
 
 * Added the tutorial for Chapter 5, *Resampling Methods* (`resampling-

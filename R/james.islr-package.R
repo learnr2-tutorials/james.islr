@@ -14,6 +14,7 @@
 #'   \item \strong{Introduction} (introduction): Chapter 1 --- supervised and unsupervised learning, regression and classification, notation, the Wage and Smarket data
 #'   \item \strong{Linear Regression} (linear-regression): Chapter 3 --- simple and multiple regression, standard errors and F-tests, collinearity, prediction intervals, dummy variables, interactions, residual and leverage plots, the Credit and Carseats data
 #'   \item \strong{Resampling Methods} (resampling-methods): Chapter 5 --- validation set approach, LOOCV and its leverage shortcut, k-fold cross-validation, the bootstrap for a portfolio weight and for regression standard errors
+#'   \item \strong{Survival Analysis and Censored Data} (survival-analysis): Chapter 11 --- censoring, Kaplan-Meier curves, the log-rank test, Cox proportional hazards, concordance
 #' }
 #'
 #' @section Running Tutorials:

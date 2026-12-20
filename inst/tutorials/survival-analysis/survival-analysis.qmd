@@ -1,0 +1,1130 @@
+---
+title: "Survival Analysis and Censored Data"
+subtitle: "Censoring, Kaplan-Meier curves, the log-rank test, and Cox's proportional hazards model, with brain tumor patients and the publication of clinical trials."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 11
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(survival)
+library(broom)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 11, "Survival Analysis and Censored Data," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn what censoring is and why it breaks ordinary summaries, how a Kaplan-Meier curve estimates survival, how the log-rank test compares two curves, and how Cox's proportional hazards model relates survival to predictors, while analyzing the survival of 88 brain tumor patients and the time it took 244 clinical trials to reach print.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `survival-analysis`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Survival Analysis"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named survival-analysis. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Survival Analysis\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Survival analysis models the time until something happens: a death, a customer's cancellation, a paper's publication. What makes it its own subject is *censoring*: for some subjects we know only that the event had not yet happened when we stopped watching.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, **[survival](https://github.com/therneau/survival)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, survival, and broom, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(survival)
+library(broom)
+```
+
+###
+
+**survival**, written by Terry Therneau, ships with every installation of R and fits nearly every model in this chapter. Its results come back as lists built for printing, and **broom** turns them into tibbles that the tidyverse can filter and plot.
+
+## Brain cancer data
+
+`BrainCancer` follows 88 patients with primary brain tumors, all treated with stereotactic radiation. The question is how long they survive, and which of their traits go with longer or shorter survival.
+
+### Exercise 1
+
+Add a chunk that prints `BrainCancer` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints BrainCancer as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-1-answer
+#| echo: true
+BrainCancer |>
+  as_tibble()
+```
+
+###
+
+Each row is one patient, with six predictors and two columns that together make the outcome. For patient $i$, `time` is $y_i = \min(t_i, c_i)$, the smaller of the true survival time $t_i$ and the censoring time $c_i$, and `status` is $\delta_i$, which says which of the two we saw.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::BrainCancer`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: brain-cancer-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::BrainCancer. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A data set consisting of survival times for patients diagnosed
+     with brain cancer.
+
+Source:
+
+     I. Selingerova, H. Dolezelova, I. Horova, S. Katina, and J.
+     Zelinka. Survival of patients with primary brain tumors:
+     Comparison of two statistical approaches. PLoS One,
+     11(2):e0148733, 2016.
+     <https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4749663/>
+```
+
+###
+
+The page's Format section gives `time` in months and `gtv`, the gross tumor volume, in cubic centimeters, but it does not say what `ki` is. The Karnofsky index scores how well a patient can carry out ordinary activities, from 0 to 100, so a higher `ki` means a healthier patient.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the patients at each value of `status`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the patients at each value of status. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-3-answer
+#| echo: true
+BrainCancer |>
+  count(status)
+```
+
+###
+
+35 patients died during the study, so for them $\delta_i = 1$ and `time` is the true survival time. The other 53 were alive when the study ended, $\delta_i = 0$, and their `time` is only a lower bound: the convention in R is 1 for an observed event and 0 for a censored one, but always check, because some fields code it the other way round.
+
+### Exercise 4
+
+Replace the code in that chunk so that it counts the patients by whether `time` is more than 20 months and by `status`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the patients by whether time is more than 20 months and by status. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-4-answer
+#| echo: true
+BrainCancer |>
+  count(time > 20, status)
+```
+
+###
+
+The *survival function* is $S(t) = \Pr(T > t)$, and a first guess at $S(20)$ is the share of patients with `time` above 20: 48 of 88, or 55%. That guess counts the 17 patients censored before 20 months as if they had died, while dropping them instead, 48 of 71, or 68%, throws away the months they are known to have lived, so both guesses are wrong.
+
+### Exercise 5
+
+Replace the code in that chunk so that it fits a Kaplan-Meier survival curve to all 88 patients, using `time` and `status`, and prints it as a tidy tibble with one row per distinct time. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a Kaplan-Meier survival curve to all 88 patients, using time and status, and prints it as a tidy tibble with one row per distinct time. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-5-answer
+#| echo: true
+survfit(Surv(time, status) ~ 1, data = BrainCancer) |>
+  tidy()
+```
+
+###
+
+At each death time $d_k$, `n.risk` is $r_k$, the patients still alive and still followed just before it, and `n.event` is $q_k$, the deaths at that moment. The Kaplan-Meier estimate multiplies together the share of the risk set that survives each death time:
+
+$$
+\widehat{S}(d_k) = \prod_{j=1}^{k} \frac{r_j - q_j}{r_j}
+$$
+
+### Exercise 6
+
+Change the code so that it keeps only the last row at or before 20 months. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-6
+#| echo: false
+learnr2::question(
+  "Change the code so that it keeps only the last row at or before 20 months. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-6-answer
+#| echo: true
+survfit(Surv(time, status) ~ 1, data = BrainCancer) |>
+  tidy() |>
+  filter(time <= 20) |>
+  slice_tail(n = 1)
+```
+
+###
+
+The Kaplan-Meier estimate of $S(20)$ is 71.3%, above both of the naive guesses of 55% and 68%. A patient censored at 19 months still counts in the risk set at every death before 19 months, and then leaves quietly, which is exactly the information the naive guesses mishandled.
+
+### Exercise 7
+
+Replace the code in that chunk so that it plots the Kaplan-Meier curve as a step line, with the estimate on the y-axis and `time` on the x-axis, and a cross at each time when a patient was censored. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: brain-cancer-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots the Kaplan-Meier curve as a step line, with the estimate on the y-axis and time on the x-axis, and a cross at each time when a patient was censored. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-7-answer
+#| echo: true
+#| fig-alt: "Step plot of the Kaplan-Meier estimate, on the y-axis from about 0.45 to 1, against time from 0 to about 83 months, with crosses at censoring times spread along the curve. The curve falls in steps to about 0.45 by 51 months and stays flat after that."
+survfit(Surv(time, status) ~ 1, data = BrainCancer) |>
+  tidy() |>
+  ggplot(aes(x = time, y = estimate)) +
+  geom_step() +
+  geom_point(data = \(d) filter(d, n.censor > 0), shape = 3)
+```
+
+###
+
+The curve drops only at deaths, and the crosses, the censored patients, sit on flat stretches, since a censored patient changes the risk set but not the estimate. After 51 months the curve stays at 45.2% to the end, because the 12 patients still followed after that death were all censored.
+
+### Exercise 8
+
+Replace the code in that chunk so that it plots one Kaplan-Meier curve for each `sex`, as step lines in different colors. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: brain-cancer-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots one Kaplan-Meier curve for each sex, as step lines in different colors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-8-answer
+#| echo: true
+#| fig-alt: "Step plot of the Kaplan-Meier estimate against time, with one curve for sex=Female and one for sex=Male. The female curve lies above the male curve from about 7 to 51 months, and both end near 0.45."
+survfit(Surv(time, status) ~ sex, data = BrainCancer) |>
+  tidy() |>
+  ggplot(aes(x = time, y = estimate, color = strata)) +
+  geom_step()
+```
+
+###
+
+The women's curve sits above the men's for most of the study, but both end near 45%, and each rests on only 15 or 20 deaths. A two-sample $t$-test of mean survival times will not settle whether the gap is real, because the censored times are not survival times.
+
+### Exercise 9
+
+Replace the code in that chunk so that it runs a log-rank test comparing the survival of women and men. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs a log-rank test comparing the survival of women and men. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-9-answer
+#| echo: true
+survdiff(Surv(time, status) ~ sex, data = BrainCancer)
+```
+
+###
+
+At each death time, the *log-rank test* asks how many of the deaths a group would get if survival did not depend on group, $\mu_k = q_k \, r_{1k} / r_k$, and adds up observed minus expected, here 15 deaths among women against 18.5 expected. Divided by its standard deviation, that sum is $W$, and **survival** prints $W^2$: a Chisq of 1.4 means $W = 1.2$, with $p = 0.2$, so the data show no clear difference between the sexes.
+
+$$
+W = \frac{\sum_{k=1}^{K} \left(q_{1k} - \mu_k\right)}{\sqrt{\sum_{k=1}^{K} \text{Var}\left(q_{1k}\right)}}
+$$
+
+### Exercise 10
+
+Replace the code in that chunk so that it fits a Cox proportional hazards model with `sex` as its only predictor, and shows only the model's score test statistic and its p-value. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a Cox proportional hazards model with sex as its only predictor, and shows only the model's score test statistic and its p-value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-10-answer
+#| echo: true
+coxph(Surv(time, status) ~ sex, data = BrainCancer) |>
+  glance() |>
+  select(statistic.sc, p.value.sc)
+```
+
+###
+
+The score statistic, 1.44, is the log-rank statistic in the last column of the previous output, and its p-value is 0.230. With one binary predictor, testing $\beta = 0$ by the score test in a Cox model and running a log-rank test are the same calculation.
+
+### Exercise 11
+
+Replace the code in that chunk so that it fits a Cox proportional hazards model with all six predictors: `sex`, `diagnosis`, `loc`, `ki`, `gtv`, and `stereo`. Show a table of the coefficients with their standard errors, p-values, and 95% confidence intervals, rounded to three decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a Cox proportional hazards model with all six predictors: sex, diagnosis, loc, ki, gtv, and stereo. Show a table of the coefficients with their standard errors, p-values, and 95% confidence intervals, rounded to three decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-11-answer
+#| echo: true
+coxph(
+  Surv(time, status) ~ sex + diagnosis + loc + ki + gtv + stereo,
+  data = BrainCancer
+) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+```
+
+###
+
+The model assumes $h(t \mid x_i) = h_0(t) \exp\left(\sum_{j=1}^{p} x_{ij}\beta_j\right)$: any baseline hazard $h_0(t)$ at all, scaled up or down by the patient's predictors, so $e^{\beta_j}$ is the factor by which one unit of $x_j$ multiplies the hazard. A high-grade glioma multiplies it by $e^{2.155} \approx 8.6$ against a meningioma, the baseline level, and each point of `ki` by $e^{-0.055} \approx 0.95$, while the one patient with no `diagnosis` is quietly dropped.
+
+### Exercise 12
+
+Replace the code in that chunk so that it plots one Kaplan-Meier curve for each `diagnosis`, as step lines in different colors. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: brain-cancer-data-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots one Kaplan-Meier curve for each diagnosis, as step lines in different colors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-12-answer
+#| echo: true
+#| fig-alt: "Step plot of the Kaplan-Meier estimate against time, with one curve for each diagnosis: HG glioma, LG glioma, Meningioma, and Other. The HG glioma curve falls fastest, to about 0.21 by 21 months, while the Meningioma curve stays above about 0.65 throughout."
+survfit(Surv(time, status) ~ diagnosis, data = BrainCancer) |>
+  tidy() |>
+  ggplot(aes(x = time, y = estimate, color = strata)) +
+  geom_step()
+```
+
+###
+
+The four curves spread much further apart than the two for sex did. The high-grade glioma curve crosses 50% at 11 months, while the meningioma curve, from 42 patients with 9 deaths, never falls below 65%.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Show the diagnoses in the legend without the `diagnosis=` prefix, mark censored patients with crosses, and show survival as percentages on an axis from 0% to 100%. Add a title, axis labels, a legend title, and a caption naming the source and saying what the crosses mean. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: brain-cancer-data-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Show the diagnoses in the legend without the diagnosis= prefix, mark censored patients with crosses, and show survival as percentages on an axis from 0% to 100%. Add a title, axis labels, a legend title, and a caption naming the source and saying what the crosses mean. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: brain-cancer-data-13-answer
+#| echo: true
+#| fig-alt: "Step plot of the estimated probability of survival, from 0% to 100%, against months, from 0 to about 83, with one curve for each diagnosis and crosses at censored patients. Half of the patients with a high-grade glioma died within 11 months, while estimated survival with a meningioma stayed above 65% for six years."
+survfit(Surv(time, status) ~ diagnosis, data = BrainCancer) |>
+  tidy() |>
+  mutate(diagnosis = str_remove(strata, "diagnosis=")) |>
+  ggplot(aes(x = time, y = estimate, color = diagnosis)) +
+  geom_step() +
+  geom_point(data = \(d) filter(d, n.censor > 0), shape = 3) +
+  scale_y_continuous(labels = scales::label_percent(), limits = c(0, 1)) +
+  theme_minimal() +
+  labs(
+    title = "Survival by Diagnosis for Patients with Brain Tumors",
+    subtitle = "Half of the patients with a high-grade glioma died within 11 months, while\nestimated survival with a meningioma stayed above 65% for six years",
+    x = "Months",
+    y = "Estimated probability of survival",
+    color = "Diagnosis",
+    caption = "Source: ISLR2 BrainCancer data, from Selingerová et al. (2016)\nCrosses mark censored patients."
+  )
+```
+
+###
+
+Diagnosis, not sex, is what separates these patients, as the Cox model's coefficient of 2.155 for a high-grade glioma said. The low-grade glioma curve, from just 9 patients, takes long steps because each of its 4 deaths removes a large share of a tiny risk set.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Plot brain cancer survival by diagnosis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: brain-cancer-data-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Plot brain cancer survival by diagnosis In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Plot brain cancer survival by diagnosis
+3fa07b1 Create analysis.qmd
+91d5c2a Initial commit
+```
+
+###
+
+The Cox model never estimates $h_0(t)$: it maximizes the *partial likelihood*, which at each death compares the patient who died with everyone still at risk, so the baseline hazard cancels. For each uncensored patient $i$, the factor is that patient's share of the risk set's total hazard:
+
+$$
+PL(\beta) = \prod_{i:\, \delta_i = 1} \frac{\exp\left(\sum_{j=1}^{p} x_{ij}\beta_j\right)}{\sum_{i':\, y_{i'} \geq y_i} \exp\left(\sum_{j=1}^{p} x_{i'j}\beta_j\right)}
+$$
+
+## Publication data
+
+`Publication` follows 244 clinical trials that the National Heart, Lung, and Blood Institute paid for, from the end of each trial until its results were published. Here the event is good news, and the question is whether trials with positive results reach print sooner.
+
+### Exercise 1
+
+Add a new chunk that prints `Publication` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Publication as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-1-answer
+#| echo: true
+Publication |>
+  as_tibble()
+```
+
+###
+
+`posres`, `multi`, and `clinend` are stored as 0 and 1 rather than as factors, so a model reads each as a number whose coefficient is the effect of a yes. Time zero for every trial is the end of that trial, which is one of several reasonable clocks: an epidemiologist might instead count time from birth, so that age itself is the time scale.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Publication`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: publication-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Publication. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Publication times for 244 clinical trials funded by the National
+     Heart, Lung, and Blood Institute.
+
+Source:
+
+     Gordon, Taddei-Peters, Mascette, Antman, Kaufmann, and Lauer.
+     Publication of trials funded by the National Heart, Lung, and
+     Blood Institute.  New England Journal of Medicine,
+     369(20):1926-1934, 2013.
+```
+
+###
+
+The page gives `budget` in millions of dollars and `time` in months, and says `impact` is "related to the number of publications," while the book ties it to citations. The source is [Gordon et al. (2013)](https://doi.org/10.1056/NEJMsa1300237), a study of how many of the institute's trials were ever published.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the trials by `posres` and `status`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the trials by posres and status. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-3-answer
+#| echo: true
+Publication |>
+  count(posres, status)
+```
+
+###
+
+156 trials were published, and the other 88 were censored: not yet published when the data were collected. Positive trials were published more often, 69 of 98 against 87 of 146, but they may also have been followed for different lengths of time, which only a survival method takes into account.
+
+### Exercise 4
+
+Replace the code in that chunk so that it counts the trials under each funding mechanism, `mech`, from the most common to the least. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the trials under each funding mechanism, mech, from the most common to the least. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-4-answer
+#| echo: true
+Publication |>
+  count(mech, sort = TRUE)
+```
+
+###
+
+`mech` has 14 levels, and six of them hold a single trial. A model cannot estimate an effect from one trial, and when every trial in a level is published, or none is, its coefficient runs off toward infinity, so we leave `mech` out of the models below.
+
+### Exercise 5
+
+Replace the code in that chunk so that it plots one Kaplan-Meier curve for each value of `posres`, as step lines in different colors. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: publication-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots one Kaplan-Meier curve for each value of posres, as step lines in different colors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-5-answer
+#| echo: true
+#| fig-alt: "Step plot of the Kaplan-Meier estimate against time, up to about 130 months, with one curve for posres=0 and one for posres=1. The two curves overlap closely for about the first 45 months, after which the posres=1 curve falls to 0 at about 80 months and the posres=0 curve levels off near 0.18."
+survfit(Surv(time, status) ~ posres, data = Publication) |>
+  tidy() |>
+  ggplot(aes(x = time, y = estimate, color = strata)) +
+  geom_step()
+```
+
+###
+
+Each curve now estimates the probability that a trial is still unpublished, so a curve that falls faster is the better outcome. For the first four years the two curves are almost on top of each other.
+
+### Exercise 6
+
+Replace the code in that chunk so that it runs a log-rank test comparing trials with positive and negative results. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs a log-rank test comparing trials with positive and negative results. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-6-answer
+#| echo: true
+survdiff(Surv(time, status) ~ posres, data = Publication)
+```
+
+###
+
+Positive trials had 69 publications against 63.4 expected if the result did not matter, a gap that gives a Chisq of only 0.8 and $p = 0.4$. On its own, then, a positive result shows no clear link with faster publication.
+
+### Exercise 7
+
+Replace the code in that chunk so that it fits a Cox proportional hazards model with every predictor except `mech`, with `sampsize` measured in thousands of patients. Show a table of the coefficients with their standard errors, p-values, and 95% confidence intervals, with four decimal places for every column but the p-value, which gets three. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a Cox proportional hazards model with every predictor except mech, with sampsize measured in thousands of patients. Show a table of the coefficients with their standard errors, p-values, and 95% confidence intervals, with four decimal places for every column but the p-value, which gets three. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-7-answer
+#| echo: true
+Publication |>
+  mutate(sampsize = sampsize / 1000) |>
+  coxph(
+    Surv(time, status) ~ posres + multi + clinend + sampsize + budget + impact,
+    data = _
+  ) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+```
+
+###
+
+Holding the other predictors fixed, a positive result multiplies the rate of publication by $e^{0.5708} \approx 1.77$, with $p = 0.001$, a far stronger result than the log-rank test gave. `impact` is the strongest predictor of all, with a coefficient more than eight times its standard error.
+
+### Exercise 8
+
+Change the code so that, in place of the table, it shows the number of trials, the number of events, and the concordance of the same model. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-8
+#| echo: false
+learnr2::question(
+  "Change the code so that, in place of the table, it shows the number of trials, the number of events, and the concordance of the same model. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-8-answer
+#| echo: true
+Publication |>
+  mutate(sampsize = sampsize / 1000) |>
+  coxph(
+    Surv(time, status) ~ posres + multi + clinend + sampsize + budget + impact,
+    data = _
+  ) |>
+  glance() |>
+  select(n, nevent, concordance)
+```
+
+###
+
+*Harrell's concordance index*, or C-index, is a survival version of the AUC: over pairs of trials whose order of publication we know, it is the share in which the trial with the higher risk score $\hat{\eta}_i = \sum_j \hat{\beta}_j x_{ij}$ was published first. A value of 0.801 means the model orders 80% of such pairs correctly, measured on the same data it was fitted to, where the book, scoring a held-out test set, reports 0.733.
+
+### Exercise 9
+
+Replace the code in that chunk so that it shows, for each value of `status`, the number of trials and how many of them have an `impact` of exactly zero. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for each value of status, the number of trials and how many of them have an impact of exactly zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-9-answer
+#| echo: true
+Publication |>
+  summarize(trials = n(), zero_impact = sum(impact == 0), .by = status)
+```
+
+###
+
+87 of the 88 unpublished trials have an `impact` of zero, against 10 of the 156 published ones. Impact is measured from what a trial published, so it is the outcome in disguise: *leakage*, which makes `impact` look like the best predictor and inflates the concordance of 0.801.
+
+### Exercise 10
+
+Change the code so that it fits the model of Exercise 7 again, without `impact`, and shows the same table, with the same rounding. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-10
+#| echo: false
+learnr2::question(
+  "Change the code so that it fits the model of Exercise 7 again, without impact, and shows the same table, with the same rounding. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-10-answer
+#| echo: true
+Publication |>
+  mutate(sampsize = sampsize / 1000) |>
+  coxph(
+    Surv(time, status) ~ posres + multi + clinend + sampsize + budget,
+    data = _
+  ) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+```
+
+###
+
+Without the leak, `posres` barely moves, from 0.5708 to 0.5357, so the positive-result effect did not come from `impact`. `clinend` nearly triples, from 0.5462 to 1.5613: a trial with a clinical endpoint is published at $e^{1.5613} \approx 4.8$ times the rate of one without.
+
+### Exercise 11
+
+Replace the code in that chunk so that it shows the number of trials and the share published for each combination of `clinend` and `posres`, sorted by `clinend` and then `posres`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the number of trials and the share published for each combination of clinend and posres, sorted by clinend and then posres. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-11-answer
+#| echo: true
+Publication |>
+  summarize(trials = n(), published = mean(status), .by = c(clinend, posres)) |>
+  arrange(clinend, posres)
+```
+
+###
+
+Only 45 trials had a clinical endpoint, and only 7 of those found a positive result, yet 43 of the 45 were published. Negative results are concentrated among these quickly published trials, and that pulls the pooled curve for negative results down, hiding the advantage that positive results have within each kind of trial.
+
+### Exercise 12
+
+Replace the code in that chunk so that it fits a Cox proportional hazards model with only `posres` and `clinend` as predictors, and shows the same kind of table, rounded to two decimal places for every column but the p-value, which gets three. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: publication-data-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a Cox proportional hazards model with only posres and clinend as predictors, and shows the same kind of table, rounded to two decimal places for every column but the p-value, which gets three. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-12-answer
+#| echo: true
+coxph(Surv(time, status) ~ posres + clinend, data = Publication) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 2, 2, 3, 2, 2))
+```
+
+###
+
+Adjusting for the endpoint alone gives $e^{0.56} \approx 1.75$, with $p = 0.002$, essentially the 1.74 the book reports from a model with every predictor, `impact` and `mech` included. One honest predictor recovers the whole positive-result effect, with no leak needed.
+
+### Exercise 13
+
+Replace the code in that chunk so that it plots Kaplan-Meier curves for trials with positive and negative results, in different colors, with one panel for trials with a clinical endpoint and one for the rest. Label the results "Positive" and "Negative" and the panels "Clinical endpoint" and "Other endpoint". Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: publication-data-13
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots Kaplan-Meier curves for trials with positive and negative results, in different colors, with one panel for trials with a clinical endpoint and one for the rest. Label the results \"Positive\" and \"Negative\" and the panels \"Clinical endpoint\" and \"Other endpoint\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-13-answer
+#| echo: true
+#| fig-alt: "Step plots of the Kaplan-Meier estimate against time in two panels, Clinical endpoint and Other endpoint, with one curve for Negative and one for Positive results. In both panels the Positive curve lies at or below the Negative curve, and the clinical-endpoint curves fall to 0 within about 50 months."
+survfit(Surv(time, status) ~ posres + clinend, data = Publication) |>
+  tidy() |>
+  mutate(
+    result = if_else(str_detect(strata, "posres=1"), "Positive", "Negative"),
+    endpoint = if_else(
+      str_detect(strata, "clinend=1"), "Clinical endpoint", "Other endpoint"
+    )
+  ) |>
+  ggplot(aes(x = time, y = estimate, color = result)) +
+  geom_step() +
+  facet_wrap(~ endpoint)
+```
+
+###
+
+Within each panel the curves barely cross, which is what the *proportional hazards* assumption predicts: if one group's hazard is a constant multiple of the other's, their survival curves cannot cross. A sharper check plots the log of each group's hazard over time, where proportional hazards appear as two curves a constant distance apart.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Show the share not yet published as percentages. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: publication-data-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Show the share not yet published as percentages. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: publication-data-14-answer
+#| echo: true
+#| fig-alt: "Step plots of the percentage of trials not yet published against months after the trial ended, in two panels, Clinical endpoint and Other endpoint, with one curve for Negative and one for Positive results. Within each kind of endpoint, trials with a positive result were published sooner."
+survfit(Surv(time, status) ~ posres + clinend, data = Publication) |>
+  tidy() |>
+  mutate(
+    result = if_else(str_detect(strata, "posres=1"), "Positive", "Negative"),
+    endpoint = if_else(
+      str_detect(strata, "clinend=1"), "Clinical endpoint", "Other endpoint"
+    )
+  ) |>
+  ggplot(aes(x = time, y = estimate, color = result)) +
+  geom_step() +
+  facet_wrap(~ endpoint) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Time to Publication of Clinical Trials, by Result and Endpoint",
+    subtitle = "Within each kind of endpoint, trials with a positive result were published sooner",
+    x = "Months after the trial ended",
+    y = "Not yet published",
+    color = "Result",
+    caption = "Source: ISLR2 Publication data, from Gordon et al. (2013)"
+  )
+```
+
+###
+
+Among the 199 trials without a clinical endpoint, the positive ones reached print sooner across most of the follow-up, and the negative ones' curve flattens with about a quarter of them still unpublished. The book goes on to fit a Cox model with a lasso penalty, which shrinks some coefficients to exactly zero, and that model keeps only `budget` and `impact`, the second of which we now know to be a leak.
+
+## Summary
+
+This tutorial covered Chapter 11, "Survival Analysis and Censored Data," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned what censoring is and why it breaks ordinary summaries, how a Kaplan-Meier curve estimates survival, how the log-rank test compares two curves, and how Cox's proportional hazards model relates survival to predictors, while analyzing the survival of 88 brain tumor patients and the time it took 244 clinical trials to reach print.
+
+For the study behind the `Publication` data, read [Gordon et al. (2013)](https://doi.org/10.1056/NEJMsa1300237) in the *New England Journal of Medicine*. For the tools, read Terry Therneau's [introduction to the **survival** package](https://cran.r-project.org/web/packages/survival/vignettes/survival.pdf), which covers stratified models, time-dependent covariates, and checks of proportional hazards.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/survival-analysis/blob/main/analysis.qmd
+```
+
+###
+
+Every method here assumes *independent censoring*: given the predictors, the reason a subject leaves the study is unrelated to when the event would have happened. If the sickest patients dropped out early, the survivors would look healthier than the group really was, and no data in the table can reveal it, only knowledge of how the data were collected.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/survival-analysis/
+```
+
+###
+
+Because the partial likelihood is built one event time at a time, a Cox model can use predictors that change over time, such as whether a patient has had a transplant yet. Most of the flexible methods of earlier chapters have survival versions too, such as survival trees and random survival forests, which split on whatever best separates the survival curves.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "survival-analysis")
+```

@@ -151,6 +151,12 @@ tutorial's findings when it is pushed.
   coefficients, so one price-gap variable fits as well (0.0906 thousand seats per
   dollar of gap; Good against Bad shelf 4.86 thousand); no Price × ShelveLoc
   interaction.
+- **Chapter 11.** BrainCancer: diagnosis separates the patients and sex does
+  not; half of high-grade glioma patients died within 11 months, while meningioma
+  survival stayed above 65% for six years. Publication: `impact` leaks the outcome
+  (87 of 88 unpublished trials have impact 0); the log-rank test of positive
+  results hides the effect because of confounding by clinical endpoint, and a Cox
+  model with both gives a hazard ratio of about 1.75.
 
 ## Departures from the guide
 
