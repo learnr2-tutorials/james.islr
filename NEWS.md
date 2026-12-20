@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 2, *Statistical Learning* (`statistical-
+  learning`).
+
 * Added the tutorial for Chapter 9, *Support Vector Machines* (`support-
   vector-machines`).
 

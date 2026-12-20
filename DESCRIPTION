@@ -28,6 +28,7 @@ Suggests:
     BART,
     boot,
     broom,
+    class,
     e1071,
     gam,
     gbm,

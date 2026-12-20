@@ -1,0 +1,1115 @@
+---
+title: "Statistical Learning"
+subtitle: "The unknown function f, prediction and inference, parametric and non-parametric fits, training and test error, the Bayes classifier, and K-nearest neighbors."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 2
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+library(class)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 2, "Statistical Learning," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn what it means to estimate the unknown function $f$, how prediction differs from inference, how parametric and non-parametric fits differ, why training error misleads, and how the Bayes classifier and K-nearest neighbors (KNN) classify, while exploring the graduation rates of 776 US colleges and a simulated problem whose true answer is known.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `statistical-learning`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Statistical Learning"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named statistical-learning. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Statistical Learning\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+The chapter writes the link between an output $Y$ and the inputs $X = (X_1, X_2, \ldots, X_p)$ as $Y = f(X) + \epsilon$. Here $f$, which we never get to see, is the part of $Y$ that the inputs explain, $\epsilon$ is random error that is unrelated to $X$ and averages zero, and statistical learning is the collection of methods for estimating $f$.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, **[broom](https://broom.tidymodels.org/)**, and **[class](https://cran.r-project.org/package=class)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, broom, and class, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+library(class)
+```
+
+###
+
+**broom** turns a fitted model into a tibble, one row per coefficient, so that a model's results can be piped like any other data. **class** comes with every installation of R and holds the classic KNN classifier, while **[tidymodels](https://www.tidymodels.org/)** and **[caret](https://topepo.github.io/caret/)** offer KNN, and many other methods, behind a single common interface.
+
+## College data
+
+`College` describes 777 US colleges and universities: applications, tuition, spending, faculty, and the share of students who graduate. The chapter's exercises use it, and here it serves one question: what goes with a high graduation rate?
+
+### Exercise 1
+
+Add a chunk that prints `College` as a tibble, keeping each college's name in a column called `college`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints College as a tibble, keeping each college's name in a column called college. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-1-answer
+#| echo: true
+College |>
+  as_tibble(rownames = "college")
+```
+
+###
+
+The names live in the data frame's row names, which a tibble throws away unless told to move them into a column. Not counting the name, each of the $n = 777$ colleges has $p = 18$ variables, so in the book's notation $\mathbf{X}$ would have 777 rows and, with one column as the output, 17 columns of inputs.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::College`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: college-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::College. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Statistics for a large number of US Colleges from the 1995 issue
+     of US News and World Report.
+
+Source:
+
+     This dataset was taken from the StatLib library which is
+     maintained at Carnegie Mellon University. The dataset was used in
+     the ASA Statistical Graphics Section's 1995 Data Analysis
+     Exposition.
+```
+
+###
+
+The page gives no units. `Outstate`, `Room.Board`, and `Expend` are in dollars, while `Grad.Rate`, `PhD`, and the other columns it calls "Pct." are percentages, so none of those should be above 100.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows summary statistics for `Grad.Rate` and `PhD`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows summary statistics for Grad.Rate and PhD. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-3-answer
+#| echo: true
+College |>
+  select(Grad.Rate, PhD) |>
+  summary()
+```
+
+###
+
+The largest graduation rate is 118 and the largest share of faculty with a PhD is 103. Neither is possible for a percentage, so at least two values in the data are wrong.
+
+### Exercise 4
+
+Replace the code in that chunk so that it shows the name, `Private`, `Grad.Rate`, and `PhD` of every college whose `Grad.Rate` or `PhD` is above 100. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the name, Private, Grad.Rate, and PhD of every college whose Grad.Rate or PhD is above 100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-4-answer
+#| echo: true
+College |>
+  as_tibble(rownames = "college") |>
+  filter(Grad.Rate > 100 | PhD > 100) |>
+  select(college, Private, Grad.Rate, PhD)
+```
+
+###
+
+Cazenovia College reports a graduation rate of 118%, and Texas A&M University at Galveston says that 103% of its faculty hold a PhD. Graduation rate is the output we study, so from here on we drop Cazenovia, leaving 776 colleges, and we keep Texas A&M, whose graduation rate of 43% is plausible.
+
+### Exercise 5
+
+Replace the code in that chunk so that it drops the college whose graduation rate is above 100 and counts the remaining colleges at each level of `Private`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it drops the college whose graduation rate is above 100 and counts the remaining colleges at each level of Private. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-5-answer
+#| echo: true
+College |>
+  filter(Grad.Rate <= 100) |>
+  count(Private)
+```
+
+###
+
+Of the 776 colleges, 564 are private and 212 are public. `Private` is *qualitative*, taking one of a few classes, so predicting it would be a *classification* problem, while `Grad.Rate` is *quantitative*, so predicting it is a *regression* problem, and the book picks its methods mostly by the type of the output, not of the inputs.
+
+### Exercise 6
+
+Replace the code in that chunk so that it shows, for each level of `Private`, the average `Grad.Rate`, the average `Outstate`, and the number of colleges. Keep dropping the college with a graduation rate above 100, here and in every later exercise. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for each level of Private, the average Grad.Rate, the average Outstate, and the number of colleges. Keep dropping the college with a graduation rate above 100, here and in every later exercise. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-6-answer
+#| echo: true
+College |>
+  filter(Grad.Rate <= 100) |>
+  summarize(
+    grad_rate = mean(Grad.Rate),
+    tuition = mean(Outstate),
+    n = n(),
+    .by = Private
+  )
+```
+
+###
+
+Private colleges graduate 68.9% of their students on average, against 56.0% at public ones, and charge \$11,806 in out-of-state tuition, against \$6,813. At a public college, `Outstate` is the price for students from other states, which is higher than what residents pay, and the data hold no column for in-state tuition.
+
+### Exercise 7
+
+Replace the code in that chunk so that it fits a linear regression with `Grad.Rate` as the response and `Private` as the predictor, and shows its coefficients as a formatted table, with their standard errors, p-values, and 95% confidence intervals. Round the p-values to three decimal places and the other numbers to one. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression with Grad.Rate as the response and Private as the predictor, and shows its coefficients as a formatted table, with their standard errors, p-values, and 95% confidence intervals. Round the p-values to three decimal places and the other numbers to one. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-7-answer
+#| echo: true
+College |>
+  filter(Grad.Rate <= 100) |>
+  lm(Grad.Rate ~ Private, data = _) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 1, 1, 3, 1, 1))
+```
+
+###
+
+The model says private colleges graduate 12.9 percentage points more of their students, with a 95% confidence interval from 10.3 to 15.4. This is what the book calls *inference*: we want to understand how the output moves with an input, not to forecast the rate of any one college, so the form of $\hat{f}$ matters as much as its accuracy.
+
+### Exercise 8
+
+Replace the code in that chunk so that it makes a scatter plot of `Grad.Rate` against `Outstate`, with partly transparent points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: college-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of Grad.Rate against Outstate, with partly transparent points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-8-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Grad.Rate, from 10 to 100, against Outstate, from about 2,000 to 22,000. The points drift upward from left to right, but at any single tuition the graduation rates spread across most of the range."
+College |>
+  filter(Grad.Rate <= 100) |>
+  ggplot(aes(x = Outstate, y = Grad.Rate)) +
+  geom_point(alpha = 0.3)
+```
+
+###
+
+Graduation rates rise with tuition, but among the 144 colleges charging between \$9,000 and \$11,000 they run all the way from 21% to 100%. In $Y = f(X) + \epsilon$, the rising trend is $f$, and the scatter around it is $\epsilon$, which holds everything else about a college that tuition does not capture.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits a linear regression with `Grad.Rate` as the response and out-of-state tuition, in thousands of dollars, as the predictor. Show its coefficients as a formatted table, with their standard errors, p-values, and 95% confidence intervals. Round the p-values to three decimal places and the other numbers to two. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression with Grad.Rate as the response and out-of-state tuition, in thousands of dollars, as the predictor. Show its coefficients as a formatted table, with their standard errors, p-values, and 95% confidence intervals. Round the p-values to three decimal places and the other numbers to two. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-9-answer
+#| echo: true
+College |>
+  filter(Grad.Rate <= 100) |>
+  mutate(tuition = Outstate / 1000) |>
+  lm(Grad.Rate ~ tuition, data = _) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 2, 2, 3, 2, 2))
+```
+
+###
+
+This is a *parametric* method: we assume that $f(X) = \beta_0 + \beta_1 X_1$ and so only have to estimate two numbers, which least squares does from the data:
+
+$$
+\widehat{\text{Graduation Rate}} = 39.88 + 2.44 \cdot \text{Tuition}
+$$
+
+Each extra \$1,000 of tuition goes with a graduation rate 2.44 points higher, a simple summary that we bought by assuming a straight line, which may not be the true shape of $f$.
+
+### Exercise 10
+
+Replace the code in that chunk so that, after fitting the same model, it shows its training mean squared error: the average of the squared differences between each college's `Grad.Rate` and the model's fitted value for it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, after fitting the same model, it shows its training mean squared error: the average of the squared differences between each college's Grad.Rate and the model's fitted value for it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-10-answer
+#| echo: true
+College |>
+  filter(Grad.Rate <= 100) |>
+  mutate(tuition = Outstate / 1000) |>
+  lm(Grad.Rate ~ tuition, data = _) |>
+  augment() |>
+  summarize(mse = mean(.resid^2))
+```
+
+###
+
+The book's measure of fit for regression is $\text{MSE} = \frac{1}{n} \sum_{i=1}^{n} \left(y_i - \hat{f}(x_i)\right)^2$, here 195, so a typical prediction misses by about $\sqrt{195} \approx 14$ points. It is a *training* MSE, computed on the same 776 colleges the line was fit to, and the chapter's central warning is that the error on new colleges, the *test* MSE, is what counts and is usually larger.
+
+### Exercise 11
+
+Replace the code in that chunk so that it fits a linear regression of `Grad.Rate` on both tuition, in thousands of dollars, and `Private`. Show its coefficients in the same formatted table, rounded as before. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: college-data-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression of Grad.Rate on both tuition, in thousands of dollars, and Private. Show its coefficients in the same formatted table, rounded as before. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-11-answer
+#| echo: true
+College |>
+  filter(Grad.Rate <= 100) |>
+  mutate(tuition = Outstate / 1000) |>
+  lm(Grad.Rate ~ tuition + Private, data = _) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 2, 2, 3, 2, 2))
+```
+
+###
+
+Once tuition is in the model, the private-college gap shrinks from 12.9 points to 0.96, with a confidence interval from -1.69 to 3.61 that includes zero. The chapter notes that how $Y$ relates to one input can depend on the others, and here the private colleges' higher graduation rate goes almost entirely with their higher tuition, an association that says nothing about cause.
+
+### Exercise 12
+
+Replace the code in that chunk so that it makes the scatter plot of `Grad.Rate` against `Outstate` again, with the points colored by `Private` and a smooth curve for each type of college. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: college-data-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes the scatter plot of Grad.Rate against Outstate again, with the points colored by Private and a smooth curve for each type of college. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-12-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Grad.Rate against Outstate, with points and smooth curves colored by Private, No and Yes. The two curves rise together and nearly overlap from about 2,500 to 12,000; the No curve ends near 15,700, where public colleges run out, while the Yes curve continues to about 22,000."
+College |>
+  filter(Grad.Rate <= 100) |>
+  ggplot(aes(x = Outstate, y = Grad.Rate, color = Private)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth()
+```
+
+###
+
+The message above the plot names the method, `loess`, a local regression that fits each stretch of the curve from the nearby points alone. It is *non-parametric*: it assumes no shape for $f$, which lets it bend where the data bend, but it needs many observations, so where public colleges are few, above \$13,000, its gray band of uncertainty grows wide.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Label the colors "Private" and "Public" instead of "Yes" and "No", show tuition as dollars and graduation rates as percentages. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with `#| message: false`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: college-data-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Label the colors \"Private\" and \"Public\" instead of \"Yes\" and \"No\", show tuition as dollars and graduation rates as percentages. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with #| message: false. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: college-data-13-answer
+#| echo: true
+#| message: false
+#| fig-alt: "Scatterplot of graduation rate, from 10% to 100%, against out-of-state tuition, from about $2,000 to $22,000, with points and smooth curves for private and public colleges. The two curves rise together and nearly overlap wherever both kinds of college exist, so at the same tuition private and public colleges graduate students at similar rates."
+College |>
+  filter(Grad.Rate <= 100) |>
+  mutate(type = if_else(Private == "Yes", "Private", "Public")) |>
+  ggplot(aes(x = Outstate, y = Grad.Rate, color = type)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth() +
+  scale_x_continuous(labels = scales::label_dollar()) +
+  scale_y_continuous(labels = scales::label_percent(scale = 1)) +
+  theme_minimal() +
+  labs(
+    title = "Graduation Rate by Out-of-State Tuition, US Colleges",
+    subtitle = "At the same tuition, private and public colleges graduate\nstudents at similar rates",
+    x = "Out-of-state tuition",
+    y = "Graduation rate",
+    color = NULL,
+    caption = "Source: ISLR2 College data, from US News and World Report, 1995"
+  )
+```
+
+###
+
+The curves make the finding visible but give no single number to quote, while the regression in Exercise 11 gives one, 0.96 points, by forcing a straight line. That is the book's trade-off between flexibility and interpretability: the more shapes a method can fit, the harder it is to say how any one input relates to the output.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Plot graduation rate by tuition
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: college-data-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Plot graduation rate by tuition In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c1d4e2 (HEAD -> main, origin/main) Plot graduation rate by tuition
+3f9b07a Create analysis.qmd
+a41c6d5 Initial commit
+```
+
+###
+
+A family choosing a college might only want to *predict* its graduation rate, and would happily use a black-box $\hat{f}$ if it predicted well. With `College` we never learned how well any model predicts new colleges, because we never held any colleges back, and that is the question the next topic answers with data whose true $f$ we know.
+
+## Simulated data
+
+In real data the true $f$ is hidden, so we can never tell how close an estimate comes to it. In simulated data we write $f$ ourselves, so we can measure the best error any method could reach and see how far K-nearest neighbors falls short of it, as the chapter does for a problem with two classes.
+
+### Exercise 1
+
+Add a new chunk that simulates the training data. Set the seed to 1. Write a function that, for $n$ points, draws $x_1$ and then $x_2$, each uniform between -2 and 2. It gives each point the probability
+
+$$
+\Pr(Y = \text{Orange} \mid X) = \frac{1}{1 + e^{-2.5\,(x_2 - \sin 2x_1)}}
+$$
+
+in a column called `prob`, and then sets its `class` to Orange when a third uniform random number between 0 and 1 falls below that probability, and to Blue otherwise. Use the function to make `train`, with 200 points, and print `train`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that simulates the training data. Set the seed to 1. Write a function that, for n points, draws x1 and then x2, each uniform between -2 and 2. It gives each point the probability Pr(Y = Orange | X) = 1 / (1 + exp(-2.5 (x2 - sin 2x1))) in a column called prob, and then sets its class to Orange when a third uniform random number between 0 and 1 falls below that probability, and to Blue otherwise. Use the function to make train, with 200 points, and print train. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-1-answer
+#| echo: true
+set.seed(1)
+
+simulate <- function(n) {
+  tibble(x1 = runif(n, -2, 2), x2 = runif(n, -2, 2)) |>
+    mutate(
+      prob = 1 / (1 + exp(-2.5 * (x2 - sin(2 * x1)))),
+      class = if_else(runif(n) < prob, "Orange", "Blue")
+    )
+}
+
+train <- simulate(200)
+
+train
+```
+
+###
+
+`prob` is the conditional probability $\Pr(Y = \text{Orange} \mid X = x_0)$, which no real dataset ever shows us. The first point had a 51.5% chance of being orange and came out blue, and draws like that one are why even a perfect classifier makes mistakes.
+
+### Exercise 2
+
+In the same chunk, after making `train`, use the function again to make `test`, with 5,000 points. Print `test` instead of `train`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-2
+#| echo: false
+learnr2::question(
+  "In the same chunk, after making train, use the function again to make test, with 5,000 points. Print test instead of train. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-2-answer
+#| echo: true
+set.seed(1)
+
+simulate <- function(n) {
+  tibble(x1 = runif(n, -2, 2), x2 = runif(n, -2, 2)) |>
+    mutate(
+      prob = 1 / (1 + exp(-2.5 * (x2 - sin(2 * x1)))),
+      class = if_else(runif(n) < prob, "Orange", "Blue")
+    )
+}
+
+train <- simulate(200)
+test <- simulate(5000)
+
+test
+```
+
+###
+
+The test points play the part of the future observations $(x_0, y_0)$ that a method never sees while it is trained. The chapter's own example uses the same sizes, 200 training points and 5,000 test points, and with real data a test set has to be set aside from the data we have.
+
+### Exercise 3
+
+Start a new chunk, below the one that makes the data, that counts the points of each `class` in `train`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-3
+#| echo: false
+learnr2::question(
+  "Start a new chunk, below the one that makes the data, that counts the points of each class in train. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-3-answer
+#| echo: true
+train |>
+  count(class)
+```
+
+###
+
+The training set has 117 blue points and 83 orange ones, although the two classes are equally likely across the square: in `test`, 2,433 are blue and 2,567 orange. With only 200 points, chance alone tilts a sample this much, and a method trained on it inherits the tilt.
+
+### Exercise 4
+
+Replace the code in that chunk so that it plots `x2` against `x1` for the training points, colored by `class`, using blue and orange for the two classes. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots x2 against x1 for the training points, colored by class, using blue and orange for the two classes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-4-answer
+#| echo: true
+#| fig-alt: "Scatterplot of x2 against x1, each from -2 to 2, for 200 points colored blue or orange. Orange points fill the top of the square and blue points the bottom, divided along a wavy band where the two colors mix."
+train |>
+  ggplot(aes(x = x1, y = x2, color = class)) +
+  geom_point() +
+  scale_color_manual(values = c(Blue = "blue", Orange = "orange"))
+```
+
+###
+
+Orange points fill the top of the square and blue points the bottom, split by a wavy band where the colors mix. Points of the other color inside each region are the noise of this problem, the classification version of $\epsilon$.
+
+### Exercise 5
+
+Add to the plot a dashed purple curve, $x_2 = \sin 2x_1$, which is where the probability of orange is exactly 50%. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-5
+#| echo: false
+learnr2::question(
+  "Add to the plot a dashed purple curve, x2 = sin 2x1, which is where the probability of orange is exactly 50%. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-5-answer
+#| echo: true
+#| fig-alt: "The same scatterplot of 200 blue and orange points, with a dashed purple sine curve that rises from about 0.7 at x1 = -2 to a low of -1, a high of 1, and back down to about -0.8 at x1 = 2. Most orange points lie above the curve and most blue points below it."
+train |>
+  ggplot(aes(x = x1, y = x2, color = class)) +
+  geom_point() +
+  scale_color_manual(values = c(Blue = "blue", Orange = "orange")) +
+  geom_function(fun = \(x) sin(2 * x), linetype = "dashed", color = "purple")
+```
+
+###
+
+The *Bayes classifier* gives each point the class that is most probable at its value of $X$, choosing the class $j$ that makes $\Pr(Y = j \mid X = x_0)$ largest. With two classes that means Orange above the purple curve and Blue below it, so the curve is the *Bayes decision boundary*, and the 28 training points on the wrong side of it are mistakes that no classifier could avoid.
+
+### Exercise 6
+
+Replace the code in that chunk so that it shows two numbers for the test set: the average, over the test points, of the smaller of the two class probabilities, and the share of test points whose `class` differs from the Bayes classifier's prediction, which is Orange when `prob` is above 0.5 and Blue otherwise. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows two numbers for the test set: the average, over the test points, of the smaller of the two class probabilities, and the share of test points whose class differs from the Bayes classifier's prediction, which is Orange when prob is above 0.5 and Blue otherwise. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-6-answer
+#| echo: true
+test |>
+  summarize(
+    bayes_error = mean(pmin(prob, 1 - prob)),
+    bayes_classifier = mean(class != if_else(prob > 0.5, "Orange", "Blue"))
+  )
+```
+
+###
+
+The first number estimates the *Bayes error rate*, $1 - E\left(\max_j \Pr(Y = j \mid X)\right)$, which is 0.135 here: the lowest error rate any classifier can achieve, the counterpart of the irreducible error in regression. The Bayes classifier's actual mistakes on these 5,000 points, 0.138, differ from it only by chance.
+
+### Exercise 7
+
+Replace the code in that chunk so that it classifies each test point with K-nearest neighbors, using the training points, `x1` and `x2` as predictors, and $K = 11$, and then shows the test error rate, the share of test points whose predicted class is wrong. KNN breaks ties at random, so set the seed to 1 at the top of the chunk. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it classifies each test point with K-nearest neighbors, using the training points, x1 and x2 as predictors, and K = 11, and then shows the test error rate, the share of test points whose predicted class is wrong. KNN breaks ties at random, so set the seed to 1 at the top of the chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-7-answer
+#| echo: true
+set.seed(1)
+
+test |>
+  mutate(
+    prediction = knn(
+      select(train, x1, x2), select(test, x1, x2), train$class, k = 11
+    )
+  ) |>
+  summarize(error = mean(prediction != class))
+```
+
+###
+
+For a test point $x_0$, KNN finds the $K$ training points closest to it, the set $\mathcal{N}_0$, and estimates $\Pr(Y = j \mid X = x_0) = \frac{1}{K} \sum_{i \in \mathcal{N}_0} I(y_i = j)$, the share of those neighbors in class $j$, then picks the class with the largest share. Without ever seeing `prob`, it errs on 0.168 of the test points, only about three points above the Bayes floor of 0.135.
+
+### Exercise 8
+
+Replace the code in that chunk so that it shows, for KNN with $K = 1$ and with $K = 99$, the error rate on the training points themselves and the error rate on the test points. Keep setting the seed to 1 at the top of the chunk. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for KNN with K = 1 and with K = 99, the error rate on the training points themselves and the error rate on the test points. Keep setting the seed to 1 at the top of the chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-8-answer
+#| echo: true
+set.seed(1)
+
+knn_error <- function(k, data) {
+  prediction <- knn(
+    select(train, x1, x2), select(data, x1, x2), train$class, k = k
+  )
+  mean(prediction != data$class)
+}
+
+tibble(k = c(1, 99)) |>
+  mutate(
+    training = map_dbl(k, \(k) knn_error(k, train)),
+    test = map_dbl(k, \(k) knn_error(k, test))
+  )
+```
+
+###
+
+With $K = 1$, each training point is its own nearest neighbor, so the training error is 0, yet the test error is 0.208, worse than with $K = 11$. This is the *bias-variance trade-off*: $K = 1$ follows every quirk of these 200 points and would change a lot with a different sample (high variance), while $K = 99$ averages over half the data, gives a boundary close to a straight line, and misses the wave (high bias), for a test error of 0.228.
+
+### Exercise 9
+
+Replace the code in that chunk so that it makes a tibble with one row for each odd $K$ from 1 to 99, holding the training and test error rates, and shows the five rows with the lowest test error rate. Keep setting the seed to 1 at the top of the chunk. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a tibble with one row for each odd K from 1 to 99, holding the training and test error rates, and shows the five rows with the lowest test error rate. Keep setting the seed to 1 at the top of the chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-9-answer
+#| echo: true
+set.seed(1)
+
+knn_error <- function(k, data) {
+  prediction <- knn(
+    select(train, x1, x2), select(data, x1, x2), train$class, k = k
+  )
+  mean(prediction != data$class)
+}
+
+tibble(k = seq(1, 99, by = 2)) |>
+  mutate(
+    training = map_dbl(k, \(k) knn_error(k, train)),
+    test = map_dbl(k, \(k) knn_error(k, test))
+  ) |>
+  slice_min(test, n = 5)
+```
+
+###
+
+The test error is lowest, 0.167, at $K = 9$ and $K = 13$, with $K = 11$ close behind at 0.168. Odd values of $K$ keep two classes from splitting a vote evenly, and the training error rates beside them, from 0.105 to 0.130, are all below the Bayes error rate of 0.135, which no method can truly beat.
+
+### Exercise 10
+
+Replace the code in that chunk so that it plots both error rates against $1/K$, on a log scale, with one line for the training error and one for the test error. To get one line per type of error, reshape the tibble so that it has one row for each combination of $K$ and type of error. Keep setting the seed to 1 at the top of the chunk. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots both error rates against 1/K, on a log scale, with one line for the training error and one for the test error. To get one line per type of error, reshape the tibble so that it has one row for each combination of K and type of error. Keep setting the seed to 1 at the top of the chunk. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-10-answer
+#| echo: true
+#| fig-alt: "Line chart of error rate against 1/K on a log scale from 0.01 to 1, with one line for training and one for test. The training line falls from 0.20 to 0 as 1/K grows, while the test line falls from about 0.23 to a low near 0.17 around 1/K = 0.1 and then rises to about 0.21 at 1/K = 1."
+set.seed(1)
+
+knn_error <- function(k, data) {
+  prediction <- knn(
+    select(train, x1, x2), select(data, x1, x2), train$class, k = k
+  )
+  mean(prediction != data$class)
+}
+
+tibble(k = seq(1, 99, by = 2)) |>
+  mutate(
+    training = map_dbl(k, \(k) knn_error(k, train)),
+    test = map_dbl(k, \(k) knn_error(k, test))
+  ) |>
+  pivot_longer(c(training, test), names_to = "data", values_to = "error") |>
+  ggplot(aes(x = 1 / k, y = error, color = data)) +
+  geom_line() +
+  scale_x_log10()
+```
+
+###
+
+Moving right, $K$ shrinks and KNN grows more flexible: the training error keeps falling, while the test error falls, bottoms out, and rises again in a U-shape. The chapter treats this pattern as a law of statistical learning, true of every method and dataset, which is why a low training error is no evidence that a model will predict well.
+
+### Exercise 11
+
+Improve the plot. Give it a minimal theme. Add a dashed horizontal line at the Bayes error rate, computed from `test` as in Exercise 6, and show the error rates as percentages. Capitalize the legend labels. Add a title, axis labels, and a caption naming the source and saying what the dashed line is. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-data-11
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Add a dashed horizontal line at the Bayes error rate, computed from test as in Exercise 6, and show the error rates as percentages. Capitalize the legend labels. Add a title, axis labels, and a caption naming the source and saying what the dashed line is. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-data-11-answer
+#| echo: true
+#| fig-alt: "Line chart of KNN error rate, from 0% to about 23%, against 1/K on a log scale, with lines for training and test error and a dashed line at the Bayes error rate of about 13.5%. Training error falls to 0% at K = 1, while test error is lowest, about 17%, at K near 11, close to the dashed line, and higher at both ends."
+set.seed(1)
+
+knn_error <- function(k, data) {
+  prediction <- knn(
+    select(train, x1, x2), select(data, x1, x2), train$class, k = k
+  )
+  mean(prediction != data$class)
+}
+
+tibble(k = seq(1, 99, by = 2)) |>
+  mutate(
+    Training = map_dbl(k, \(k) knn_error(k, train)),
+    Test = map_dbl(k, \(k) knn_error(k, test))
+  ) |>
+  pivot_longer(c(Training, Test), names_to = "data", values_to = "error") |>
+  ggplot(aes(x = 1 / k, y = error, color = data)) +
+  geom_line() +
+  geom_hline(
+    yintercept = mean(pmin(test$prob, 1 - test$prob)),
+    linetype = "dashed"
+  ) +
+  scale_x_log10() +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "KNN Error Rates by Flexibility, Simulated Two-Class Data",
+    subtitle = "Test error is lowest, about 17%, near K = 11, while training error\nfalls to zero at K = 1",
+    x = "1/K (log scale)",
+    y = "Error rate",
+    color = NULL,
+    caption = "Source: simulated data, 200 training and 5,000 test points\nDashed line: Bayes error rate"
+  )
+```
+
+###
+
+The best $K$ here, about 11, came from 5,000 test points that real data never supply, so in practice the test error has to be estimated from the training data, most often by cross-validation, the subject of Chapter 5. The chapter's lesson is that the right amount of flexibility depends on the problem, and no single method wins on every dataset.
+
+## Summary
+
+This tutorial covered Chapter 2, "Statistical Learning," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned what it means to estimate the unknown function $f$, how prediction differs from inference, how parametric and non-parametric fits differ, why training error misleads, and how the Bayes classifier and K-nearest neighbors classify, while exploring the graduation rates of 776 US colleges and a simulated problem whose true answer is known.
+
+For a fuller treatment, read Chapters 2 and 7 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, free from its authors: Chapter 2 classifies a simulated two-class problem with K-nearest neighbors, and Chapter 7 derives the bias-variance trade-off.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/statistical-learning/blob/main/analysis.qmd
+```
+
+###
+
+Both topics were *supervised*: each observation came with an output, a graduation rate or a class, to learn from. The chapter's other kind, *unsupervised* learning, has inputs and no output, and looks for groups among the observations, as a market researcher might sort customers into segments without knowing who spends the most.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/statistical-learning/
+```
+
+###
+
+Between the two lies *semi-supervised* learning, where only some observations have an output because measuring it is expensive, a setting the book names and then leaves aside. Whichever kind a problem is, the questions from this chapter still apply: is the goal prediction or inference, and how much flexibility do the data support?
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "statistical-learning")
+```

@@ -19,6 +19,7 @@ AI, and submit evidence of each step.
 
 \itemize{
 \item \strong{Introduction} (introduction): Chapter 1 --- supervised and unsupervised learning, regression and classification, notation, the Wage and Smarket data
+\item \strong{Statistical Learning} (statistical-learning): Chapter 2 --- the function f, prediction and inference, parametric and non-parametric fits, training and test MSE, the Bayes classifier, K-nearest neighbors, the bias-variance trade-off
 \item \strong{Linear Regression} (linear-regression): Chapter 3 --- simple and multiple regression, standard errors and F-tests, collinearity, prediction intervals, dummy variables, interactions, residual and leverage plots, the Credit and Carseats data
 \item \strong{Resampling Methods} (resampling-methods): Chapter 5 --- validation set approach, LOOCV and its leverage shortcut, k-fold cross-validation, the bootstrap for a portfolio weight and for regression standard errors
 \item \strong{Moving Beyond Linearity} (moving-beyond-linearity): Chapter 7 --- polynomial regression, step functions, regression and natural splines, smoothing splines, local regression, generalized additive models for regression and classification, the Boston and Wage data

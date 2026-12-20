@@ -70,7 +70,8 @@ Each chapter's tutorial:
   (style rules §4): tidyverse pipes for data and plots, and the modeling packages
   the labs use, where they are on CRAN and fast: **ISLR2** (data), **MASS**,
   **boot**, **glmnet**, **leaps**, **pls**, **splines**, **gam**, **tree**,
-  **randomForest**, **gbm**, **BART**, **e1071**, **survival**, and **broom**.
+  **randomForest**, **gbm**, **BART**, **e1071**, **class** (KNN), **survival**,
+  and **broom**.
 - **Deep learning (Chapter 10).** The labs use **torch** (with **luz**), which
   downloads a large library on first use and cannot run at render. The tutorial
   fits small networks with **nnet** (one hidden layer), which ships with R, and
@@ -129,6 +130,8 @@ Each chapter's tutorial:
   and any train/test split, in a data chunk; the prompt spells out the draw order
   (all of `x1`, then all of `x2`) so every student gets the same numbers. A
   dataset stored as a list (`Khan`) is turned into tibbles there too.
+- **KNN.** `class::knn()` breaks ties, and near-ties, at random, so every KNN chunk
+  sets `set.seed(1)` and uses odd K; the prompt says why.
 
 ## Discoveries already made
 
@@ -183,6 +186,11 @@ tutorial's findings when it is pushed.
   the linear SVM is identical (0 training errors, the same 2 of 20 test errors,
   both neuroblastomas called Ewing's sarcoma); with shuffled labels it still makes
   0 training errors but 14 of 20 test errors.
+- **Chapter 2.** College: Cazenovia College's graduation rate is 118% (dropped);
+  private colleges graduate 12.9 points more than public ones, but at the same
+  out-of-state tuition the gap shrinks to about 1 point. Simulated two-class data:
+  Bayes error 0.135; KNN test error is lowest (about 0.167) near K = 11, while
+  K = 1 has zero training error but 0.208 test error.
 
 ## Departures from the guide
 
