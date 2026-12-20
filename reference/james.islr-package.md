@@ -30,6 +30,24 @@ and submit evidence of each step.
   cross-validation, the bootstrap for a portfolio weight and for
   regression standard errors
 
+- **Moving Beyond Linearity** (moving-beyond-linearity): Chapter 7 —
+  polynomial regression, step functions, regression and natural splines,
+  smoothing splines, local regression, generalized additive models for
+  regression and classification, the Boston and Wage data
+
+- **Tree-Based Methods** (tree-based-methods): Chapter 8 —
+  classification and regression trees, pruning, bagging, random forests,
+  boosting, and BART
+
+- **Survival Analysis and Censored Data** (survival-analysis): Chapter
+  11 — censoring, Kaplan-Meier curves, the log-rank test, Cox
+  proportional hazards, concordance
+
+- **Unsupervised Learning** (unsupervised-learning): Chapter 12 —
+  principal components analysis, scaling, proportion of variance
+  explained, matrix completion, hierarchical clustering and linkage,
+  K-means clustering
+
 ## Running Tutorials
 
 To run a tutorial, use:

@@ -2,6 +2,18 @@
 
 ## james.islr (development version)
 
+- Added the tutorial for Chapter 7, *Moving Beyond Linearity*
+  (`moving-beyond- linearity`).
+
+- Added the tutorial for Chapter 12, *Unsupervised Learning*
+  (`unsupervised- learning`).
+
+- Added the tutorial for Chapter 8, *Tree-Based Methods*
+  (`tree-based- methods`).
+
+- Added the tutorial for Chapter 11, *Survival Analysis and Censored
+  Data* (`survival-analysis`).
+
 - Added the tutorial for Chapter 3, *Linear Regression*
   (`linear-regression`).
 

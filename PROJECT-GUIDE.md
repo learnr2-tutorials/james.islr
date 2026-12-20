@@ -177,9 +177,39 @@ each tutorial’s findings when it is pushed.
   nearly equal and opposite coefficients, so one price-gap variable fits
   as well (0.0906 thousand seats per dollar of gap; Good against Bad
   shelf 4.86 thousand); no Price × ShelveLoc interaction.
+- **Chapter 11.** BrainCancer: diagnosis separates the patients and sex
+  does not; half of high-grade glioma patients died within 11 months,
+  while meningioma survival stayed above 65% for six years. Publication:
+  `impact` leaks the outcome (87 of 88 unpublished trials have impact
+  0); the log-rank test of positive results hides the effect because of
+  confounding by clinical endpoint, and a Cox model with both gives a
+  hazard ratio of about 1.75.
+- **Chapter 8.** OJ: a pruned four-leaf tree uses only LoyalCH and
+  PriceDiff (a 5-cent gap tips the middle band of loyalty), with test
+  error 17.8%. Boston: medv is capped at 50 (16 tracts); test MSE falls
+  from 35.3 (single tree) and 27.6 (linear) to 15.9 (BART); the 11
+  capped test tracts cause 23% to 55% of each model’s test error and
+  explain why bagging’s out-of-bag error is half its test error.
+- **Chapter 12.** USArrests: on scaled PCA the South is the only region
+  below zero on the second component (rural with high arrest rates).
+  NCI60: two breast cancer lines (rows 57 and 58, almost certainly the
+  misidentified MDA-MB-435 and MDA-N) group with the melanomas under
+  complete linkage, K-means and PCA alike.
+- **Chapter 7.** Boston: the 506 tracts share only 81 `nox` readings;
+  10-fold CV picks a degree-4 polynomial; `nox` falls steeply out to
+  `dis` of about 6, then levels off near 0.41; a degree-10 polynomial
+  invents a rise past 10.7 that a natural spline avoids. Wage: an
+  additive GAM peaks at age 44, and an advanced degree adds \$62,600 at
+  every age; in a logistic GAM without the no-diploma group, the chance
+  of earning over \$250,000 is 11% to 16% from 40 to 65 for an advanced
+  degree, under 1% for a high-school graduate, and near zero before 30.
 
 ## Departures from the guide
 
-None yet. Record any departure here: name the rule, say what this
-package does instead, and why. Mark a known gap that is not yet fixed
-*not yet done*.
+Record any departure here: name the rule, say what this package does
+instead, and why. Mark a known gap that is not yet fixed *not yet done*.
+
+- **One chunk per fitted model** (guide §3, one working chunk per
+  topic). A topic that compares several models fits each in its own
+  chunk (“Start a new chunk that …”), since later chunks reuse the fits
+  and `show_file()` shows only the last chunk (`tree-based-methods`).
