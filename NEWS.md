@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 12, *Unsupervised Learning* (`unsupervised-
+  learning`).
+
 * Added the tutorial for Chapter 8, *Tree-Based Methods* (`tree-based-
   methods`).
 

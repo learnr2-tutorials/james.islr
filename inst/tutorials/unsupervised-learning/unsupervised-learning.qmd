@@ -1,0 +1,1188 @@
+---
+title: "Unsupervised Learning"
+subtitle: "Principal components of crime in the 50 states, and hierarchical and K-means clustering of 64 cancer cell lines."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 12
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 12, "Unsupervised Learning," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how principal components analysis summarizes many correlated variables with a few new ones, why the variables must be scaled first, and how hierarchical and K-means clustering sort observations into groups, while exploring arrest rates in the 50 US states and the gene expression of 64 cancer cell lines.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `unsupervised-learning`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Unsupervised Learning"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named unsupervised-learning. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Unsupervised Learning\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Every earlier chapter had an output, $Y$, to predict and a way to score the predictions. Unsupervised learning has only the features $X_1, X_2, \ldots, X_p$, so its aims are looser: find a useful picture of the data, or find groups within it, with no right answer to check against.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, and broom, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+```
+
+###
+
+Base R fits all three of the chapter's methods, with `prcomp()`, `hclust()`, and `kmeans()`, and **broom** turns what they return into tibbles. Packages such as **[FactoMineR](https://cran.r-project.org/package=FactoMineR)** and **[cluster](https://cran.r-project.org/package=cluster)** offer more variants of the same methods.
+
+## Principal components
+
+`USArrests` holds four numbers for each of the 50 states: arrest rates for three violent crimes and the share of people living in cities. Four variables are already too many to see at once, and principal components analysis (PCA) finds the two-dimensional view that keeps as much of their variation as possible.
+
+### Exercise 1
+
+Add a chunk that prints `USArrests` as a tibble, with the state names as a column called `state`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints USArrests as a tibble, with the state names as a column called state. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-1-answer
+#| echo: true
+USArrests |>
+  as_tibble(rownames = "state")
+```
+
+###
+
+`USArrests` ships with R itself, not **ISLR2**, and keeps the state names as row names, which a tibble drops unless you ask for them. In the book's notation, $n = 50$ states and $p = 4$ features, and there is no $Y$ at all.
+
+### Exercise 2
+
+In the R Terminal, run `?USArrests`. Copy and paste the Description and the Note sections.
+
+```{r}
+#| label: principal-components-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?USArrests. Copy and paste the Description and the Note sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     This data set contains statistics, in arrests per 100,000
+     residents for assault, murder, and rape in each of the 50 US
+     states in 1973.  Also given is the percent of the population
+     living in urban areas.
+
+Note:
+
+     'USArrests' contains the data as in McNeil's monograph.  For the
+     'UrbanPop' percentages, a review of the table (No. 21) in the
+     Statistical Abstracts 1975 reveals a transcription error for
+     Maryland (and that McNeil used the same "round to even" rule that
+     R's 'round()' uses), as found by Daniel S Coven (Arizona).
+
+     See the example below on how to correct the error and improve
+     accuracy for the '<n>.5' percentages.
+```
+
+###
+
+The examples at the bottom of the help page give Maryland's true urban share as 76.6%, not the 67 in the data. The book, like nearly everyone, uses the data as R ships them, and so do we.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows the mean and the variance of each of the four columns, one row per column. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the mean and the variance of each of the four columns, one row per column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-3-answer
+#| echo: true
+USArrests |>
+  summarize(across(everything(), list(mean = mean, var = var))) |>
+  pivot_longer(
+    everything(),
+    names_to = c("variable", ".value"),
+    names_sep = "_"
+  )
+```
+
+###
+
+The variance of `Assault`, 6,945, is 366 times that of `Murder`, 19.0, only because assaults are more common and their counts bigger. `UrbanPop` is a percentage, not a rate per 100,000, so its variance of 210 is in different units again.
+
+### Exercise 4
+
+Replace the code in that chunk so that it runs PCA on `USArrests` without scaling the variables, and shows the loading of each variable on each principal component. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs PCA on USArrests without scaling the variables, and shows the loading of each variable on each principal component. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-4-answer
+#| echo: true
+USArrests |>
+  prcomp() |>
+  pluck("rotation")
+```
+
+###
+
+The first component puts a loading of 0.995 on `Assault` and almost nothing on the rest, so it is just the assault rate under a new name. PCA hunts for the direction of greatest variance, and without scaling, the variable with the biggest numbers wins.
+
+### Exercise 5
+
+Change the code so that it standardizes every variable to a standard deviation of one and then runs PCA, and shows the loadings as a tibble with one column per component. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-5
+#| echo: false
+learnr2::question(
+  "Change the code so that it standardizes every variable to a standard deviation of one and then runs PCA, and shows the loadings as a tibble with one column per component. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-5-answer
+#| echo: true
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  tidy(matrix = "loadings") |>
+  pivot_wider(names_from = PC, names_prefix = "PC", values_from = value)
+```
+
+###
+
+The first component is $Z_1 = \phi_{11} X_1 + \phi_{21} X_2 + \cdots + \phi_{p1} X_p$, with the loadings $\phi_{j1}$ chosen to give $Z_1$ the largest variance subject to $\sum_{j=1}^{p} \phi_{j1}^2 = 1$, and here they are $-0.536$, $-0.583$, $-0.278$, and $-0.543$. The three crimes get nearly equal weight, so the first component measures crime in general, while the second loads 0.873 on `UrbanPop` and measures how urban a state is.
+
+### Exercise 6
+
+Replace the code in that chunk so that it shows the standard deviation of each principal component and the proportion of variance it explains, along with the cumulative proportion. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the standard deviation of each principal component and the proportion of variance it explains, along with the cumulative proportion. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-6-answer
+#| echo: true
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  tidy(matrix = "eigenvalues")
+```
+
+###
+
+The proportion of variance explained (PVE) by component $m$ is $\sum_{i=1}^{n} z_{im}^2 \big/ \sum_{j=1}^{p} \sum_{i=1}^{n} x_{ij}^2$: 62.0% for the first and 24.7% for the second, 86.8% together. Scaling gives each variable a variance of one, so the squared standard deviations, 2.480, 0.990, 0.357, and 0.173, add up to $p = 4$.
+
+### Exercise 7
+
+Replace the code in that chunk so that it plots the proportion of variance explained against the number of the principal component, with points joined by a line. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: principal-components-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots the proportion of variance explained against the number of the principal component, with points joined by a line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-7-answer
+#| echo: true
+#| fig-alt: "Line chart with points of the proportion of variance explained, on the y-axis, against the principal component, from 1 to 4, on the x-axis. The line drops from about 0.62 at the first component to about 0.25 at the second, then flattens to about 0.09 and 0.04."
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  tidy(matrix = "eigenvalues") |>
+  ggplot(aes(x = PC, y = percent)) +
+  geom_point() +
+  geom_line()
+```
+
+###
+
+This is a *scree plot*, and the usual rule is to keep the components before the bend, or *elbow*, here after the second. The book admits the rule is a judgment by eye: with no output to predict, there is no cross-validation to settle how many components are enough.
+
+### Exercise 8
+
+Replace the code in that chunk so that it shows each state's scores on the first two principal components, with the state names, sorted by the first score. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows each state's scores on the first two principal components, with the state names, sorted by the first score. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-8-answer
+#| echo: true
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  select(state = .rownames, .fittedPC1, .fittedPC2) |>
+  arrange(.fittedPC1)
+```
+
+###
+
+A state's score is $z_{i1} = \phi_{11} x_{i1} + \cdots + \phi_{p1} x_{ip}$, computed on its standardized values, and because every loading is negative, the high-crime states come first: Florida at $-2.98$, Nevada at $-2.85$, and California at $-2.50$. Scores times loadings also rebuild the data, $x_{ij} \approx \sum_{m=1}^{M} z_{im} \phi_{jm}$, which is how the chapter's *matrix completion* fills in missing values: it hides 20 of the 200 numbers in `USArrests` and recovers them from one component, with a correlation of about 0.63 between the true and the filled-in values.
+
+### Exercise 9
+
+Replace the code in that chunk so that it plots each state's second score against its first, showing each state as its name. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: principal-components-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots each state's second score against its first, showing each state as its name. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-9-answer
+#| echo: true
+#| fig-alt: "Scatterplot of state names placed by their second principal component score, on the y-axis, against their first, on the x-axis. Florida, Nevada, and California sit far left, North Dakota and Vermont far right, and Mississippi and North Carolina at the bottom."
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, label = .rownames)) +
+  geom_text(size = 3)
+```
+
+###
+
+High-crime states sit on the left only because the loadings came out negative. A component is a direction, and flipping the sign of every loading and every score describes the same direction, so we are free to flip the first one and put high crime on the right.
+
+### Exercise 10
+
+R also ships `state.name` and `state.region`, which give the Census region of each state. Replace the code in that chunk so that it adds each state's region to `USArrests`, matching on the state's name, and counts the states in each region. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-10
+#| echo: false
+learnr2::question(
+  "R also ships state.name and state.region, which give the Census region of each state. Replace the code in that chunk so that it adds each state's region to USArrests, matching on the state's name, and counts the states in each region. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-10-answer
+#| echo: true
+USArrests |>
+  as_tibble(rownames = "state") |>
+  left_join(
+    tibble(state = state.name, region = state.region),
+    by = join_by(state)
+  ) |>
+  count(region)
+```
+
+###
+
+The Census Bureau counts 16 states in the South, 13 in the West, 12 in the North Central region (today called the Midwest), and 9 in the Northeast. Joining on the name, rather than pasting the column on by position, stays right even if one table is sorted differently.
+
+### Exercise 11
+
+Replace the code in that chunk so that it shows the average score on the first two principal components, and the number of states, in each region. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: principal-components-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the average score on the first two principal components, and the number of states, in each region. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-11-answer
+#| echo: true
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  rename(state = .rownames) |>
+  left_join(
+    tibble(state = state.name, region = state.region),
+    by = join_by(state)
+  ) |>
+  summarize(
+    PC1 = mean(.fittedPC1),
+    PC2 = mean(.fittedPC2),
+    n = n(),
+    .by = region
+  )
+```
+
+###
+
+The South averages $-0.856$ on the second component, the only region below zero, and $-0.705$ on the first, the most crime of any region. PCA never saw the regions, so this pattern comes from the four numbers alone.
+
+### Exercise 12
+
+Replace the code in that chunk so that it plots each state's second score against its first, as a point colored by region with the state's name just above it. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: principal-components-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots each state's second score against its first, as a point colored by region with the state's name just above it. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-12-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the second principal component score against the first for the 50 states, with points and names colored by Census region. Southern states fill the lower part of the plot, while Northeastern states sit to the right and toward the top."
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  rename(state = .rownames) |>
+  left_join(
+    tibble(state = state.name, region = state.region),
+    by = join_by(state)
+  ) |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, color = region, label = state)) +
+  geom_point() +
+  geom_text(size = 2.5, vjust = -0.7, show.legend = FALSE)
+```
+
+###
+
+Ten of the 12 lowest scores on the second component belong to Southern states, led by Mississippi at $-2.37$ and North Carolina at $-2.21$. A low second score marks a rural state, and since `Murder` loads $-0.418$ on this component, a high murder rate pulls a state down too.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Flip the sign of the first score, so that states with more crime sit on the right. Add a title, axis labels that say what each component measures, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: principal-components-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Flip the sign of the first score, so that states with more crime sit on the right. Add a title, axis labels that say what each component measures, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: principal-components-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the 50 states by their first principal component score, labeled more crime to the right, and their second, labeled more urban toward the top, colored by Census region. Southern states sit low and mostly to the right, with high crime and a rural population, while Northeastern states sit to the left."
+USArrests |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  rename(state = .rownames) |>
+  left_join(
+    tibble(state = state.name, region = state.region),
+    by = join_by(state)
+  ) |>
+  mutate(crime = -.fittedPC1) |>
+  ggplot(aes(x = crime, y = .fittedPC2, color = region, label = state)) +
+  geom_point() +
+  geom_text(size = 2.5, vjust = -0.7, show.legend = FALSE) +
+  theme_minimal() +
+  labs(
+    title = "Principal Components of Violent Crime and Urbanization by State",
+    subtitle = "Southern states combine high arrest rates with rural populations,\nsitting below the rest of the country",
+    x = "First principal component (more crime to the right)",
+    y = "Second principal component (more urban)",
+    color = "Census region",
+    caption = "Source: USArrests data, from McNeil (1977), for 1973"
+  )
+```
+
+###
+
+Two scores per state keep 86.8% of the variance in four variables, so this picture loses little. The book draws the same view as a *biplot*, which adds an arrow for each variable's loadings on top of the states' scores.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Plot principal components of crime by state
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: principal-components-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Plot principal components of crime by state In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Plot principal components of crime by state
+3f9a0b7 Create analysis.qmd
+1d27c55 Initial commit
+```
+
+###
+
+PCA's scores can also feed a later model, as in principal components regression in Chapter 6. Using the first few components in place of all $p$ features often removes noise, because the signal in a dataset tends to sit in its leading components.
+
+## Clustering cell lines
+
+`NCI60` measures the activity of 6,830 genes in 64 cancer cell lines, each labeled with the tissue its cancer came from. Clustering sorts the cell lines into groups using the gene measurements alone, and only afterward do we check the groups against the labels.
+
+### Exercise 1
+
+Add a new chunk that prints the `data` part of `NCI60` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints the data part of NCI60 as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-1-answer
+#| echo: true
+NCI60$data |>
+  as_tibble()
+```
+
+###
+
+`NCI60` is a list of two parts: `data`, a matrix with one row per cell line and one column per gene, and `labs`, the cancer types. Here $n = 64$ and $p = 6{,}830$, which allows $\binom{6830}{2} = 23{,}321{,}035$ different scatterplots of one gene against another, far too many to look at.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::NCI60`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: clustering-cell-lines-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::NCI60. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     NCI microarray data. The data contains expression levels on 6830
+     genes from 64 cancer cell lines. Cancer type is also recorded.
+
+Source:
+
+     The data come from Ross et al. (Nat Genet., 2000). More
+     information can be obtained at
+     http://genome-www.stanford.edu/nci60/
+```
+
+###
+
+The NCI-60 is a panel of human cancer cell lines that the US National Cancer Institute uses to screen possible drugs, and the Institute's [CellMiner](https://discover.nci.nih.gov/cellminer/) site holds its data today. [Ross et al. (2000)](https://www.nature.com/articles/ng0300_227) measured gene expression in the panel with microarrays, and the 64 rows here are their samples.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the cell lines of each cancer type in `labs`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the cell lines of each cancer type in labs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-3-answer
+#| echo: true
+tibble(type = NCI60$labs) |>
+  count(type)
+```
+
+###
+
+There are 14 labels, from 9 non-small-cell lung (`NSCLC`) and 9 renal lines down to single rows. The four `-repro` rows are repeat samples of two lines, K562 (a leukemia) and MCF7 (a breast cancer), included to check that the measurements reproduce.
+
+### Exercise 4
+
+Replace the code in that chunk so that it computes the standard deviation of each gene across the 64 cell lines and shows summary statistics of those 6,830 standard deviations. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it computes the standard deviation of each gene across the 64 cell lines and shows summary statistics of those 6,830 standard deviations. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-4-answer
+#| echo: true
+NCI60$data |>
+  apply(2, sd) |>
+  summary()
+```
+
+###
+
+The standard deviations run from 0.20 to 3.42, with a median of 0.57. Every gene is measured in the same units, so, unlike in `USArrests`, scaling is optional here. The book's lab scales anyway, which gives each gene an equal say, and so do we.
+
+### Exercise 5
+
+Replace the code in that chunk so that it runs PCA on the gene data, scaling each gene to standard deviation one, and shows the proportion of variance each component explains. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs PCA on the gene data, scaling each gene to standard deviation one, and shows the proportion of variance each component explains. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-5-answer
+#| echo: true
+NCI60$data |>
+  prcomp(scale. = TRUE) |>
+  tidy(matrix = "eigenvalues")
+```
+
+###
+
+The first component explains 11.4% of the variance, and the first seven together 38.5%. There are 64 rows, but the last has a standard deviation of essentially zero, because $n$ observations allow at most $\min(n - 1, p) = 63$ components.
+
+### Exercise 6
+
+Replace the code in that chunk so that it plots the cumulative proportion of variance explained against the number of the component, with points joined by a line. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: clustering-cell-lines-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots the cumulative proportion of variance explained against the number of the component, with points joined by a line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-6-answer
+#| echo: true
+#| fig-alt: "Line chart with points of the cumulative proportion of variance explained, on the y-axis, against the principal component, from 1 to 64, on the x-axis. The curve rises steeply over the first several components and then climbs slowly and steadily to 1."
+NCI60$data |>
+  prcomp(scale. = TRUE) |>
+  tidy(matrix = "eigenvalues") |>
+  ggplot(aes(x = PC, y = cumulative)) +
+  geom_point() +
+  geom_line()
+```
+
+###
+
+It takes 12 components to pass half of the variance and 32 to pass 80%, so no small number of components captures these data. The book still finds an elbow in the scree plot after about the seventh component, past which each one adds little.
+
+### Exercise 7
+
+Replace the code in that chunk so that it plots each cell line's second principal component score against its first, colored by cancer type. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: clustering-cell-lines-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots each cell line's second principal component score against its first, colored by cancer type. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-7-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the second principal component score against the first for 64 cell lines, colored by 14 cancer types. The leukemia lines sit together at the far right, and seven of the eight melanoma lines sit together at the bottom."
+NCI60$data |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  mutate(type = NCI60$labs) |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, color = type)) +
+  geom_point()
+```
+
+###
+
+Lines of the same type tend to sit together, even though PCA never saw the labels: the leukemias average 49.0 on the first component, and the melanomas $-37.4$ on the second. With 14 types, though, several colors are hard to tell apart.
+
+### Exercise 8
+
+Replace the code in that chunk so that it clusters the cell lines hierarchically, using Euclidean distance between the scaled gene values and complete linkage, cuts the tree into four clusters, and shows how many lines of each type fall in each cluster, one row per type and one column per cluster. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it clusters the cell lines hierarchically, using Euclidean distance between the scaled gene values and complete linkage, cuts the tree into four clusters, and shows how many lines of each type fall in each cluster, one row per type and one column per cluster. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-8-answer
+#| echo: true
+tibble(
+  type = NCI60$labs,
+  cluster = NCI60$data |> scale() |> dist() |> hclust() |> cutree(k = 4)
+) |>
+  count(type, cluster) |>
+  pivot_wider(
+    names_from = cluster,
+    values_from = n,
+    values_fill = 0,
+    names_sort = TRUE
+  )
+```
+
+###
+
+Hierarchical clustering starts with each line as its own cluster and repeatedly fuses the two closest, and *complete linkage* measures the distance between two clusters as the largest distance between a member of one and a member of the other. All six leukemias and both K562 repeats land in cluster 3, while the seven breast lines are split across clusters 1, 2, and 4.
+
+### Exercise 9
+
+Change the code so that it uses single linkage instead of complete linkage, and shows only the number of cell lines in each of the four clusters. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-9
+#| echo: false
+learnr2::question(
+  "Change the code so that it uses single linkage instead of complete linkage, and shows only the number of cell lines in each of the four clusters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-9-answer
+#| echo: true
+tibble(
+  cluster = NCI60$data |>
+    scale() |>
+    dist() |>
+    hclust(method = "single") |>
+    cutree(k = 4)
+) |>
+  count(cluster)
+```
+
+###
+
+Single linkage puts 61 lines in one cluster and leaves three alone, because it joins clusters by their closest members, so a big cluster keeps absorbing lines one at a time. The book prefers complete and average linkage, which usually give more balanced clusters.
+
+### Exercise 10
+
+Go back to complete linkage, cut the tree into six clusters instead of four, and show the same table of types by clusters as before. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-10
+#| echo: false
+learnr2::question(
+  "Go back to complete linkage, cut the tree into six clusters instead of four, and show the same table of types by clusters as before. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-10-answer
+#| echo: true
+tibble(
+  type = NCI60$labs,
+  cluster = NCI60$data |> scale() |> dist() |> hclust() |> cutree(k = 6)
+) |>
+  count(type, cluster) |>
+  pivot_wider(
+    names_from = cluster,
+    values_from = n,
+    values_fill = 0,
+    names_sort = TRUE
+  )
+```
+
+###
+
+Cutting lower splits the big cluster of 40, and the new cluster 6 holds six melanomas and two breast lines, nothing else. The clusters are *nested*: each of the six lies inside one of the four, because both cuts come from the same tree.
+
+### Exercise 11
+
+Replace the code in that chunk so that it runs K-means clustering with $K = 4$ on the scaled gene values, with 20 random starts, and shows the same table of types by clusters. Run `set.seed(2)` first, so your clusters match ours. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs K-means clustering with K = 4 on the scaled gene values, with 20 random starts, and shows the same table of types by clusters. Run set.seed(2) first, so your clusters match ours. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-11-answer
+#| echo: true
+set.seed(2)
+tibble(
+  type = NCI60$labs,
+  cluster = NCI60$data |>
+    scale() |>
+    kmeans(centers = 4, nstart = 20) |>
+    pluck("cluster")
+) |>
+  count(type, cluster) |>
+  pivot_wider(
+    names_from = cluster,
+    values_from = n,
+    values_fill = 0,
+    names_sort = TRUE
+  )
+```
+
+###
+
+K-means looks for the $K$ clusters that minimize $\sum_{k=1}^{K} \frac{1}{|C_k|} \sum_{i, i' \in C_k} \sum_{j=1}^{p} (x_{ij} - x_{i'j})^2$, and each random start can stop at a different local minimum, so `nstart = 20` keeps the best of 20. Its cluster numbers are arbitrary, but its cluster 4 again pairs melanomas, seven of them, with exactly two breast lines.
+
+### Exercise 12
+
+Replace the code in that chunk so that it shows the row number, type, and first two principal component scores of every breast and melanoma line, sorted by the second score. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: clustering-cell-lines-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the row number, type, and first two principal component scores of every breast and melanoma line, sorted by the second score. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-12-answer
+#| echo: true
+NCI60$data |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  mutate(line = row_number(), type = NCI60$labs) |>
+  filter(type %in% c("BREAST", "MELANOMA")) |>
+  select(line, type, .fittedPC1, .fittedPC2) |>
+  arrange(.fittedPC2)
+```
+
+###
+
+Breast lines 58 and 57 have the two lowest second scores of all, $-60.6$ and $-58.4$, below every melanoma, while the other five breast lines score between $-5.16$ and 14.3. They are also the closest pair of lines in the whole dataset, closer even than the repeat samples of K562 and MCF7, as if they were two samples of one line.
+
+### Exercise 13
+
+Replace the code in that chunk so that it plots each cell line's second principal component score against its first, colored by a new column that is "Melanoma", "Breast", or "Other" according to its type. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: clustering-cell-lines-13
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots each cell line's second principal component score against its first, colored by a new column that is Melanoma, Breast, or Other according to its type. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the second principal component score against the first for 64 cell lines, colored as melanoma, breast, or other. Seven of the eight melanomas form a group at the bottom, two breast points sit at the very bottom of that group, and the other five breast points are scattered among the other types above."
+NCI60$data |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  mutate(
+    group = case_when(
+      NCI60$labs == "MELANOMA" ~ "Melanoma",
+      NCI60$labs == "BREAST" ~ "Breast",
+      .default = "Other"
+    )
+  ) |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, color = group)) +
+  geom_point()
+```
+
+###
+
+Seven of the eight melanomas sit apart at the bottom, and two of the seven breast lines sit with them. Complete linkage, K-means, and PCA each put the same two breast lines with the melanomas, and a finding that survives several methods is the kind the book says to trust.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Make the points larger. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: clustering-cell-lines-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Make the points larger. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: clustering-cell-lines-14-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the second principal component score against the first for 64 cancer cell lines, colored as melanoma, breast, or other type. Two of the seven breast cancer lines sit with seven of the eight melanomas at the bottom of the plot, far from the other five breast lines."
+NCI60$data |>
+  prcomp(scale. = TRUE) |>
+  augment() |>
+  mutate(
+    group = case_when(
+      NCI60$labs == "MELANOMA" ~ "Melanoma",
+      NCI60$labs == "BREAST" ~ "Breast",
+      .default = "Other"
+    )
+  ) |>
+  ggplot(aes(x = .fittedPC1, y = .fittedPC2, color = group)) +
+  geom_point(size = 2.5) +
+  theme_minimal() +
+  labs(
+    title = "Gene Expression of 64 Cancer Cell Lines, First Two Principal Components",
+    subtitle = "Two of the seven breast cancer lines sit with the melanomas, far from\nthe other breast lines",
+    x = "First principal component",
+    y = "Second principal component",
+    color = "Cancer type",
+    caption = "Source: ISLR2 NCI60 data, from Ross et al. (2000)"
+  )
+```
+
+###
+
+The book warns that a cluster is a starting point for a hypothesis, not a fact, and this one was later checked in the lab. The NCI-60's breast lines included MDA-MB-435 and MDA-N, a line made from it, and the [Cellosaurus](https://www.cellosaurus.org/CVCL_0417) database now lists MDA-MB-435 as a misidentified melanoma, derived from the M14 melanoma line, so lines 57 and 58 are almost certainly these two.
+
+## Summary
+
+This tutorial covered Chapter 12, "Unsupervised Learning," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how principal components analysis summarizes many correlated variables with a few new ones, why the variables must be scaled first, and how hierarchical and K-means clustering sort observations into groups, while exploring arrest rates in the 50 US states and the gene expression of 64 cancer cell lines.
+
+For more on clustering, including mixture models and ways to test whether a cluster is real, read Chapter 14 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which the chapter points to. For the cell lines, read [Ross et al. (2000)](https://www.nature.com/articles/ng0300_227), the study that produced the `NCI60` data.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/unsupervised-learning/blob/main/analysis.qmd
+```
+
+###
+
+Netflix once held ratings from 480,189 customers on 17,770 movies, with about 99% of the matrix empty, and filling in that matrix is the recommender problem the chapter's matrix completion addresses. Its fitted components can be read as genres of movies and cliques of customers who like them.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/unsupervised-learning/
+```
+
+###
+
+Every clustering method returns clusters, even from pure noise, and small choices such as scaling, linkage, and where to cut can change them. The book's advice is to try several choices, cluster subsets of the data, and report only the patterns that hold up.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "unsupervised-learning")
+```

@@ -16,6 +16,7 @@
 #'   \item \strong{Resampling Methods} (resampling-methods): Chapter 5 --- validation set approach, LOOCV and its leverage shortcut, k-fold cross-validation, the bootstrap for a portfolio weight and for regression standard errors
 #'   \item \strong{Tree-Based Methods} (tree-based-methods): Chapter 8 --- classification and regression trees, pruning, bagging, random forests, boosting, and BART
 #'   \item \strong{Survival Analysis and Censored Data} (survival-analysis): Chapter 11 --- censoring, Kaplan-Meier curves, the log-rank test, Cox proportional hazards, concordance
+#'   \item \strong{Unsupervised Learning} (unsupervised-learning): Chapter 12 --- principal components analysis, scaling, proportion of variance explained, matrix completion, hierarchical clustering and linkage, K-means clustering
 #' }
 #'
 #' @section Running Tutorials:

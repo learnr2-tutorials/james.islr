@@ -163,6 +163,10 @@ tutorial's findings when it is pushed.
   (linear) to 15.9 (BART); the 11 capped test tracts cause 23% to 55% of each
   model's test error and explain why bagging's out-of-bag error is half its test
   error.
+- **Chapter 12.** USArrests: on scaled PCA the South is the only region below
+  zero on the second component (rural with high arrest rates). NCI60: two breast
+  cancer lines (rows 57 and 58, almost certainly the misidentified MDA-MB-435 and
+  MDA-N) group with the melanomas under complete linkage, K-means and PCA alike.
 
 ## Departures from the guide
 
