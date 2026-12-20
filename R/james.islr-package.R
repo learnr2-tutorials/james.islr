@@ -14,6 +14,7 @@
 #'   \item \strong{Introduction} (introduction): Chapter 1 --- supervised and unsupervised learning, regression and classification, notation, the Wage and Smarket data
 #'   \item \strong{Linear Regression} (linear-regression): Chapter 3 --- simple and multiple regression, standard errors and F-tests, collinearity, prediction intervals, dummy variables, interactions, residual and leverage plots, the Credit and Carseats data
 #'   \item \strong{Resampling Methods} (resampling-methods): Chapter 5 --- validation set approach, LOOCV and its leverage shortcut, k-fold cross-validation, the bootstrap for a portfolio weight and for regression standard errors
+#'   \item \strong{Moving Beyond Linearity} (moving-beyond-linearity): Chapter 7 --- polynomial regression, step functions, regression and natural splines, smoothing splines, local regression, generalized additive models for regression and classification, the Boston and Wage data
 #'   \item \strong{Tree-Based Methods} (tree-based-methods): Chapter 8 --- classification and regression trees, pruning, bagging, random forests, boosting, and BART
 #'   \item \strong{Survival Analysis and Censored Data} (survival-analysis): Chapter 11 --- censoring, Kaplan-Meier curves, the log-rank test, Cox proportional hazards, concordance
 #'   \item \strong{Unsupervised Learning} (unsupervised-learning): Chapter 12 --- principal components analysis, scaling, proportion of variance explained, matrix completion, hierarchical clustering and linkage, K-means clustering

@@ -1,0 +1,1099 @@
+---
+title: "Moving Beyond Linearity"
+subtitle: "Polynomials, step functions, regression and smoothing splines, local regression, and generalized additive models, fit to air pollution in Boston and to wages by age."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 7
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+library(splines)
+library(boot)
+library(gam)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 7, "Moving Beyond Linearity," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how polynomials, step functions, regression splines, smoothing splines, local regression, and generalized additive models let a regression curve bend to follow the data, and how cross-validation decides how much it should bend, while modeling air pollution against distance to jobs in Boston and the wages of 3,000 men against their age, education, and year.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `moving-beyond-linearity`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Moving Beyond Linearity"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named moving-beyond-linearity. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Moving Beyond Linearity\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+A straight line is easy to fit, easy to explain, and easy to test, but the true relationship between two variables is rarely straight. This chapter keeps the machinery of least squares while letting the fitted curve bend, and tries to give up as little interpretability as it can in exchange.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, **[broom](https://broom.tidymodels.org/)**, **[splines](https://stat.ethz.ch/R-manual/R-devel/library/splines/html/00Index.html)**, **[boot](https://cran.r-project.org/package=boot)**, and **[gam](https://cran.r-project.org/package=gam)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, broom, splines, boot, and gam, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+library(splines)
+library(boot)
+library(gam)
+```
+
+###
+
+**splines** ships with R and builds the bases for regression splines, **boot** supplies the cross-validation function we use, and **gam** is Trevor Hastie's package for generalized additive models. The other common choice for those models is **[mgcv](https://cran.r-project.org/package=mgcv)**, which picks each curve's smoothness automatically and is what `geom_smooth()` calls behind the scenes for large datasets.
+
+## Polynomials and splines
+
+`Boston` describes 506 census tracts in the Boston area, from the 1970 census. Following one of the chapter's exercises, we model the concentration of nitrogen oxides, `nox`, as a function of distance to the region's employment centers, `dis`: first with polynomials and step functions, then with splines.
+
+### Exercise 1
+
+Add a new chunk that prints `Boston` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Boston as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-1-answer
+#| echo: true
+Boston |>
+  as_tibble()
+```
+
+###
+
+Each row is a tract, and `nox` and `dis` are the fifth and eighth of its 13 columns. With one predictor, the book writes the data as pairs $(x_i, y_i)$ for $i = 1, \ldots, n$: here $n = 506$, $x_i$ is a tract's `dis`, and $y_i$ is its `nox`.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Boston`. Copy and paste the Description section and the lines for `nox` and `dis` from the Format section.
+
+```{r}
+#| label: polynomials-and-splines-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Boston. Copy and paste the Description section and the lines for nox and dis from the Format section.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A data set containing housing values in 506 suburbs of Boston.
+
+Format:
+
+     'nox' nitrogen oxides concentration (parts per 10 million).
+
+     'dis' weighted mean of distances to five Boston employment
+          centres.
+```
+
+###
+
+The data come from a 1978 study by David Harrison and Daniel Rubinfeld of how much Boston home buyers would pay for clean air, with `nox` as the measure of pollution. The page calls the rows suburbs, but its own entry for `chas` calls them tracts, and it gives `dis` no units.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows how many distinct values `nox` and `dis` each take. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows how many distinct values nox and dis each take. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-3-answer
+#| echo: true
+Boston |>
+  summarize(nox_values = n_distinct(nox), dis_values = n_distinct(dis))
+```
+
+###
+
+The 506 tracts take 412 different distances but only 81 different pollution readings, so about six tracts share each reading. Pollution was evidently measured for areas larger than a tract and copied to every tract inside one, which is why points will line up in horizontal rows in a plot.
+
+### Exercise 4
+
+Replace the code in that chunk so that it makes a scatter plot of `nox` against `dis`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: polynomials-and-splines-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of nox against dis. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-4-answer
+#| echo: true
+#| fig-alt: "Scatterplot of nox, from about 0.4 to 0.87, against dis, from about 1 to 12. Nox falls steeply as dis rises from 1 to about 6, then levels off near 0.4, and only a handful of points lie beyond a dis of 9."
+Boston |>
+  ggplot(aes(x = dis, y = nox)) +
+  geom_point()
+```
+
+###
+
+Pollution falls steeply over the first few units of distance and then levels off near 0.4, a bend no straight line can follow. Only ten tracts lie beyond a distance of 9, and only one beyond 10.7, so any curve we fit will be poorly pinned down at the right edge.
+
+### Exercise 5
+
+Replace the code in that chunk so that it fits a cubic polynomial regression of `nox` on `dis`, and shows its coefficients in a table with confidence intervals, rounded to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a cubic polynomial regression of nox on dis, and shows its coefficients in a table with confidence intervals, rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-5-answer
+#| echo: true
+lm(nox ~ poly(dis, 3), data = Boston) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+```
+
+###
+
+A polynomial regression of degree $d$ is still a linear model, just with powers of the predictor as extra columns:
+
+$$
+y_i = \beta_0 + \beta_1 x_i + \beta_2 x_i^2 + \cdots + \beta_d x_i^d + \epsilon_i
+$$
+
+`poly()` replaces the raw powers with *orthogonal polynomials*, uncorrelated combinations of them, so the intercept, 0.5547, is the mean of `nox`, while the other coefficients have no direct meaning: the fitted curve is what we interpret.
+
+### Exercise 6
+
+Replace the code in that chunk so that, for each polynomial degree from 1 to 10, it shows the residual sum of squares of the fit to all 506 tracts and the 10-fold cross-validation error. Set the seed to 1 before the cross-validation. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for each polynomial degree from 1 to 10, it shows the residual sum of squares of the fit to all 506 tracts and the 10-fold cross-validation error. Set the seed to 1 before the cross-validation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-6-answer
+#| echo: true
+set.seed(1)
+tibble(degree = 1:10) |>
+  mutate(
+    rss = map_dbl(degree, \(d) deviance(lm(nox ~ poly(dis, d), data = Boston))),
+    cv_error = map_dbl(degree, \(d) {
+      cv.glm(Boston, glm(nox ~ poly(dis, d), data = Boston), K = 10)$delta[1]
+    })
+  )
+```
+
+###
+
+The residual sum of squares falls with every added degree, from 2.77 to 1.83, because a bigger polynomial can always match the training data at least as well. The cross-validation error, which scores each fit on tracts it did not see, is lowest at degree 4 (0.00386), with degree 3 close behind, and leaps to 0.0333 at degree 9, when a fold's extreme tracts are held out and the curve swings wildly to reach them.
+
+### Exercise 7
+
+Replace the code in that chunk so that it makes the scatter plot of `nox` against `dis` again, with the cubic polynomial fit drawn over it, including its confidence band. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: polynomials-and-splines-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes the scatter plot of nox against dis again, with the cubic polynomial fit drawn over it, including its confidence band. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-7-answer
+#| echo: true
+#| fig-alt: "Scatterplot of nox against dis with a blue cubic polynomial curve and a gray confidence band. The curve starts near 0.75 at the left edge, falls steeply, flattens near 0.43 between 7 and 10, and turns down to below 0.4 at the right edge, where the band is widest."
+Boston |>
+  ggplot(aes(x = dis, y = nox)) +
+  geom_point() +
+  geom_smooth(method = "lm", formula = y ~ poly(x, 3))
+```
+
+###
+
+The band is the fit plus and minus about two standard errors at each $x_0$, where the variance of the fit comes from the coefficients' covariance matrix $\hat{\mathbf{C}}$ and $\ell_0 = (1, x_0, x_0^2, x_0^3)$:
+
+$$
+\text{Var}\big[\hat f(x_0)\big] = \ell_0^T \hat{\mathbf{C}} \ell_0
+$$
+
+It is narrow where the tracts are dense and widest at the right edge, where the cubic also turns down below every point near it: a polynomial must bend everywhere at once, so fitting the steep left side drags the far right along.
+
+### Exercise 8
+
+Replace the code in that chunk so that it fits a step function instead: cut `dis` into four intervals of equal width, regress `nox` on the intervals, and show the coefficients in a table with confidence intervals, rounded to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a step function instead: cut dis into four intervals of equal width, regress nox on the intervals, and show the coefficients in a table with confidence intervals, rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-8-answer
+#| echo: true
+lm(nox ~ cut(dis, 4), data = Boston) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+```
+
+###
+
+A step function turns `dis` into dummy variables $C_k(x_i) = I(c_k \le x_i < c_{k+1})$, one for each interval after the first, and fits a constant in each:
+
+$$
+y_i = \beta_0 + \beta_1 C_1(x_i) + \beta_2 C_2(x_i) + \beta_3 C_3(x_i) + \epsilon_i
+$$
+
+So 0.6195 is the mean `nox` of tracts closer than 3.88, and each other row is how much lower the mean is in a farther interval. The last interval's standard error, 0.0374, is nearly eight times the intercept's, because few tracts lie that far out, and a flat step cannot show the steep fall inside the first interval at all.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits a cubic regression spline of `nox` on `dis` with 4 degrees of freedom. Show where the software placed the knot, and then the coefficients in a table with confidence intervals, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a cubic regression spline of nox on dis with 4 degrees of freedom. Show where the software placed the knot, and then the coefficients in a table with confidence intervals, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-9-answer
+#| echo: true
+attr(bs(Boston$dis, df = 4), "knots")
+
+lm(nox ~ bs(dis, df = 4), data = Boston) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+```
+
+###
+
+A cubic spline fits a separate cubic on each side of a *knot*, joined so that the curve and its first two derivatives are continuous there. One way to build it adds a *truncated power* term $h(x, \xi) = (x - \xi)_+^3$, which is zero left of the knot $\xi$, to the cubic's $x$, $x^2$, and $x^3$, so $K$ knots cost $K + 4$ coefficients. Asking for 4 degrees of freedom, not counting the intercept, buys one knot, placed at the median distance, 3.21.
+
+### Exercise 10
+
+Replace the code in that chunk so that, for natural cubic splines with 1 to 10 degrees of freedom, it shows the 10-fold cross-validation error of each. Set the seed to 1 first. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for natural cubic splines with 1 to 10 degrees of freedom, it shows the 10-fold cross-validation error of each. Set the seed to 1 first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-10-answer
+#| echo: true
+set.seed(1)
+tibble(df = 1:10) |>
+  mutate(
+    cv_error = map_dbl(df, \(k) {
+      cv.glm(Boston, glm(nox ~ ns(dis, df = k), data = Boston), K = 10)$delta[1]
+    })
+  )
+```
+
+###
+
+A *natural* spline adds one more rule: beyond the outermost knots, the curve must be a straight line, which keeps it from flailing at the edges. Its cross-validation error falls from 0.00556 with 1 degree of freedom, a straight line, to 0.00379 with 4, and then hardly moves, with no sign of the blow-ups the polynomials showed at high degrees.
+
+### Exercise 11
+
+Replace the code in that chunk so that it makes the scatter plot again, with two fitted curves in different colors: a degree-10 polynomial and a natural cubic spline with 10 degrees of freedom, both without confidence bands. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: polynomials-and-splines-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes the scatter plot again, with two fitted curves in different colors: a degree-10 polynomial and a natural cubic spline with 10 degrees of freedom, both without confidence bands. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-11-answer
+#| echo: true
+#| fig-alt: "Scatterplot of nox against dis with two curves, a degree-10 polynomial and a natural spline with 10 degrees of freedom. They agree up to a dis of about 9, but between 10.7 and 12 the polynomial jumps up to about 0.55 and back down, while the spline stays flat near 0.41."
+Boston |>
+  ggplot(aes(x = dis, y = nox)) +
+  geom_point() +
+  geom_smooth(
+    aes(color = "Degree-10 polynomial"),
+    method = "lm", formula = y ~ poly(x, 10), se = FALSE
+  ) +
+  geom_smooth(
+    aes(color = "Natural spline, 10 df"),
+    method = "lm", formula = y ~ ns(x, df = 10), se = FALSE
+  )
+```
+
+###
+
+Both curves spend 10 degrees of freedom and agree wherever tracts are dense. In the gap between 10.7 and 12.1, where there is only the one tract at the end, the polynomial climbs to about 0.55, higher than any tract beyond a distance of 4, while the spline, which gains its flexibility from knots instead of high powers, stays flat.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme and partly transparent points. Add a title, axis labels with units where the data have them, a legend without a title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: polynomials-and-splines-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme and partly transparent points. Add a title, axis labels with units where the data have them, a legend without a title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: polynomials-and-splines-12-answer
+#| echo: true
+#| fig-alt: "Scatterplot of nitrogen oxides, in parts per 10 million, against weighted distance to five employment centers, for 506 Boston tracts, with a degree-10 polynomial and a natural spline. Pollution falls steeply out to a distance of about 6 and then levels off near 0.41, and past 10.7 the polynomial invents a rise to about 0.55 that the spline avoids."
+Boston |>
+  ggplot(aes(x = dis, y = nox)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(
+    aes(color = "Degree-10 polynomial"),
+    method = "lm", formula = y ~ poly(x, 10), se = FALSE
+  ) +
+  geom_smooth(
+    aes(color = "Natural spline, 10 df"),
+    method = "lm", formula = y ~ ns(x, df = 10), se = FALSE
+  ) +
+  theme_minimal() +
+  labs(
+    title = "Nitrogen Oxides by Distance to Employment Centers, Boston",
+    subtitle = "Pollution falls steeply out to a distance of about 6, then levels off;\nbeyond 10.7 the polynomial invents a rise that the spline avoids",
+    x = "Weighted distance to five employment centers",
+    y = "Nitrogen oxides (parts per 10 million)",
+    color = NULL,
+    caption = "Source: ISLR2 Boston data, 506 census tracts, 1970"
+  )
+```
+
+###
+
+The tracts nearest the employment centers are the old, dense, industrial core of the region, so this curve describes where the pollution was, not what moving away from jobs does to the air. Its shape is still the lesson: the spline found it with no wild swings, because each knot lets the curve change only nearby.
+
+### Exercise 13
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Model nitrogen oxides by distance
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: polynomials-and-splines-13
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Model nitrogen oxides by distance In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c3d1f2 (HEAD -> main, origin/main) Model nitrogen oxides by distance
+4a7e90b Create analysis.qmd
+1f02c6e Initial commit
+```
+
+###
+
+Polynomials and step functions are both *basis function* models: choose fixed transformations $b_1(x), \ldots, b_K(x)$ of the predictor in advance, then fit $y_i = \beta_0 + \beta_1 b_1(x_i) + \cdots + \beta_K b_K(x_i) + \epsilon_i$ by least squares. Regression splines are one more choice of basis, so every tool from linear regression, from standard errors to F-tests, still applies.
+
+## Smoothing splines and GAMs
+
+The chapter's running example is `Wage`, the 3,000 men of the Introduction tutorial. That tutorial found that average wage levels off between 40 and 60, and that 79 men form a separate band above \$250,000. Here we let smoothing splines and local regression find the age curve, then add education and year in generalized additive models, for wage itself and for the chance of joining that top band.
+
+### Exercise 1
+
+Start a new chunk that shows the number of men in `Wage` and the number of distinct values `age` takes. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk that shows the number of men in Wage and the number of distinct values age takes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-1-answer
+#| echo: true
+Wage |>
+  summarize(men = n(), ages = n_distinct(age))
+```
+
+###
+
+Age is recorded in whole years, so the 3,000 men share just 61 ages, from 18 to 80. A smoothing spline puts a knot at every distinct value of the predictor, so here it has 61 knots, not 3,000.
+
+### Exercise 2
+
+Replace the code in that chunk so that it fits a smoothing spline of `wage` on `age` with 16 effective degrees of freedom, and prints the fit. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a smoothing spline of wage on age with 16 effective degrees of freedom, and prints the fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-2-answer
+#| echo: true
+with(Wage, smooth.spline(age, wage, df = 16))
+```
+
+###
+
+A smoothing spline is the function $g$ that minimizes a loss plus a penalty on roughness, where $g''$ measures how fast the slope changes:
+
+$$
+\sum_{i=1}^{n} \big(y_i - g(x_i)\big)^2 + \lambda \int g''(t)^2 \, dt
+$$
+
+With $\lambda = 0$ the curve can pass through every point, and as $\lambda$ grows it is forced toward a straight line. We asked for 16 effective degrees of freedom, and the software searched for the $\lambda$ that gives them, 0.00065.
+
+### Exercise 3
+
+Change the code so that the smoothing spline chooses its smoothness by leave-one-out cross-validation instead. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-3
+#| echo: false
+learnr2::question(
+  "Change the code so that the smoothing spline chooses its smoothness by leave-one-out cross-validation instead. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-3-answer
+#| echo: true
+with(Wage, smooth.spline(age, wage, cv = TRUE))
+```
+
+###
+
+Cross-validation chose $\lambda = 0.028$, a smoother curve with 6.79 effective degrees of freedom, the book's 6.8. The *effective* degrees of freedom are the sum of the diagonal of the matrix $\mathbf{S}_\lambda$ that turns $\mathbf{y}$ into the fitted values, $df_\lambda = \sum_{i=1}^n \{\mathbf{S}_\lambda\}_{ii}$, and the warning is about the 61 repeated ages: leaving one man out still leaves dozens of others at his age.
+
+### Exercise 4
+
+Replace the code in that chunk so that it makes a scatter plot of `wage` against `age` with partly transparent points, and draws both smoothing splines over it, the one with 16 degrees of freedom and the one chosen by cross-validation, in different colors. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-splines-and-gams-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of wage against age with partly transparent points, and draws both smoothing splines over it, the one with 16 degrees of freedom and the one chosen by cross-validation, in different colors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-4-answer
+#| echo: true
+#| fig-alt: "Scatterplot of wage against age with two smoothing spline curves, one with 16 degrees of freedom and one chosen by leave-one-out cross-validation. Both rise from about 60 at age 18 to about 120 near 43 and fall to under 90 at 80, and they differ only by a few thousand dollars, with the 16-degree curve slightly wigglier."
+Wage |>
+  ggplot(aes(x = age, y = wage)) +
+  geom_point(alpha = 0.2) +
+  geom_line(
+    data = tibble(age = 18:80) |>
+      mutate(
+        `16 df` = predict(with(Wage, smooth.spline(age, wage, df = 16)), age)$y,
+        LOOCV = predict(with(Wage, smooth.spline(age, wage, cv = TRUE)), age)$y
+      ) |>
+      pivot_longer(-age, names_to = "fit", values_to = "wage"),
+    aes(color = fit)
+  )
+```
+
+###
+
+The two curves are nearly the same: both peak at about \$120,000 at age 43, and the 16-degree curve only adds a small wobble, reaching \$121,000 at 60 where the other is at \$118,000. When a simpler fit does as well, prefer it, since the extra wiggles are more likely to be noise than a real feature of wages.
+
+### Exercise 5
+
+Replace the curves with two local regression fits, one with a span of 0.2 and one with a span of 0.7, in different colors and without confidence bands. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-splines-and-gams-5
+#| echo: false
+learnr2::question(
+  "Replace the curves with two local regression fits, one with a span of 0.2 and one with a span of 0.7, in different colors and without confidence bands. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-5-answer
+#| echo: true
+#| fig-alt: "Scatterplot of wage against age with two local regression curves, for spans of 0.2 and 0.7. The span 0.7 curve rises smoothly to about 120 near 42 and falls to about 85 at 80, while the span 0.2 curve follows it with small dips and bumps, such as a dip near 41 and a bump near 60."
+Wage |>
+  ggplot(aes(x = age, y = wage)) +
+  geom_point(alpha = 0.2) +
+  geom_smooth(aes(color = "0.2"), method = "loess", span = 0.2, se = FALSE) +
+  geom_smooth(aes(color = "0.7"), method = "loess", span = 0.7, se = FALSE) +
+  labs(color = "Span")
+```
+
+###
+
+Local regression estimates the curve at each target age $x_0$ separately: it takes the fraction $s$ of men whose ages are nearest, gives the closest the most weight $K_{i0}$, and fits a weighted least squares line, minimizing $\sum_{i=1}^n K_{i0}(y_i - \beta_0 - \beta_1 x_i)^2$. A span of 0.2 uses the nearest 600 men for each point, so its curve picks up dips such as the one near 41, while 0.7 uses 2,100 and stays smooth.
+
+### Exercise 6
+
+Replace the code in that chunk so that it fits a linear regression of `wage` on a natural spline in `year` with 4 degrees of freedom, a natural spline in `age` with 5 degrees of freedom, and `education`, and shows the coefficients in a table with confidence intervals, rounded to 1 decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression of wage on a natural spline in year with 4 degrees of freedom, a natural spline in age with 5 degrees of freedom, and education, and shows the coefficients in a table with confidence intervals, rounded to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-6-answer
+#| echo: true
+lm(wage ~ ns(year, 4) + ns(age, 5) + education, data = Wage) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 1, 1, 3, 1, 1))
+```
+
+###
+
+This is a *generalized additive model*, or GAM: each predictor gets its own smooth function, and the functions are added up.
+
+$$
+\text{wage} = \beta_0 + f_1(\text{year}) + f_2(\text{age}) + f_3(\text{education}) + \epsilon
+$$
+
+Because natural splines are just basis columns, the whole model is one least squares fit with 14 coefficients. The spline rows mean little alone, but the education rows read as usual: holding age and year fixed, an advanced degree adds \$62,600 over no high-school diploma.
+
+### Exercise 7
+
+Replace the code in that chunk so that it fits three GAMs with **gam**, each using a smoothing spline in `age` with 5 degrees of freedom and `education`: one without `year`, one with a linear term in `year`, and one with a smoothing spline in `year` with 4 degrees of freedom. Compare them with an F-test analysis of variance. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits three GAMs with gam, each using a smoothing spline in age with 5 degrees of freedom and education: one without year, one with a linear term in year, and one with a smoothing spline in year with 4 degrees of freedom. Compare them with an F-test analysis of variance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-7-answer
+#| echo: true
+anova(
+  gam(wage ~ s(age, 5) + education, data = Wage),
+  gam(wage ~ year + s(age, 5) + education, data = Wage),
+  gam(wage ~ s(year, 4) + s(age, 5) + education, data = Wage),
+  test = "F"
+)
+```
+
+###
+
+Smoothing splines are not basis columns, so `gam()` fits them by *backfitting*: it updates one function at a time against the residuals the others leave, and repeats until nothing changes. Adding a linear `year` clearly helps (p = 0.00014), but bending it does not (p = 0.349), so the second model, linear in year, is the one to keep.
+
+### Exercise 8
+
+Replace the code in that chunk so that it fits the second model, with a linear term in `year`, and plots its predicted wage in 2009 against age from 18 to 80, with one line for each level of `education`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-splines-and-gams-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the second model, with a linear term in year, and plots its predicted wage in 2009 against age from 18 to 80, with one line for each level of education. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-8-answer
+#| echo: true
+#| fig-alt: "Line chart of predicted wage in 2009 against age, with one line for each of five education levels. The five curves have the same shape, rising to a peak at age 44 and falling after, and are stacked from about 97 at the peak for less than high school to about 159 for an advanced degree."
+fit <- gam(wage ~ year + s(age, 5) + education, data = Wage)
+
+expand_grid(age = 18:80, year = 2009, education = levels(Wage$education)) |>
+  mutate(wage = predict(fit, newdata = pick(age, year, education))) |>
+  ggplot(aes(x = age, y = wage, color = education)) +
+  geom_line()
+```
+
+###
+
+The five curves are copies of one shape, shifted up and down, because the model is additive: age adds the same amount whatever a man's education. Every curve peaks at 44, about \$43,000 above its value at 18, while an advanced degree adds \$62,600 at every age, so education moves predicted wage further than age does, and each year adds about \$1,200.
+
+### Exercise 9
+
+The Introduction tutorial found that none of the 268 men without a high-school diploma earns more than \$250,000. Replace the code in that chunk so that it fits a logistic regression GAM to all 3,000 men for whether `wage` is above 250, with a linear term in `year`, a smoothing spline in `age` with 5 degrees of freedom, and `education`. Show its predicted probability for a 45-year-old man in 2009 at each level of `education`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-9
+#| echo: false
+learnr2::question(
+  "The Introduction tutorial found that none of the 268 men without a high-school diploma earns more than $250,000. Replace the code in that chunk so that it fits a logistic regression GAM to all 3,000 men for whether wage is above 250, with a linear term in year, a smoothing spline in age with 5 degrees of freedom, and education. Show its predicted probability for a 45-year-old man in 2009 at each level of education. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-9-answer
+#| echo: true
+fit <- gam(
+  I(wage > 250) ~ year + s(age, 5) + education,
+  family = binomial, data = Wage
+)
+
+expand_grid(age = 45, year = 2009, education = levels(Wage$education)) |>
+  mutate(prob = predict(fit, newdata = pick(age, year, education), type = "response"))
+```
+
+###
+
+A logistic regression GAM puts the same additive pieces on the log odds, where $p(X) = \Pr(\text{wage} > 250 \mid X)$:
+
+$$
+\log\left(\frac{p(X)}{1 - p(X)}\right) = \beta_0 + \beta_1 \cdot \text{year} + f_2(\text{age}) + f_3(\text{education})
+$$
+
+For men without a diploma, the model predicts 0.0000000354: with no high earners in that group, the fit drove its log odds toward minus infinity and stopped only when the algorithm gave up, so that number means nothing.
+
+### Exercise 10
+
+Replace the code in that chunk so that it fits the same model without the men who lack a high-school diploma. Predict the probability for every age from 18 to 80 in 2009 at each of the four remaining education levels, and show each level's highest probability and the age where it occurs. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-splines-and-gams-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same model without the men who lack a high-school diploma. Predict the probability for every age from 18 to 80 in 2009 at each of the four remaining education levels, and show each level's highest probability and the age where it occurs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-10-answer
+#| echo: true
+fit <- gam(
+  I(wage > 250) ~ year + s(age, 5) + education,
+  family = binomial, data = filter(Wage, education != "1. < HS Grad")
+)
+
+expand_grid(age = 18:80, year = 2009, education = levels(Wage$education)[-1]) |>
+  mutate(prob = predict(fit, newdata = pick(age, year, education), type = "response")) |>
+  slice_max(prob, by = education)
+```
+
+###
+
+All four levels peak at the same age, 60, because the age curve is shared on the log-odds scale. At that peak, the chance of earning over \$250,000 is 0.9% for a high-school graduate and 15.6% for a man with an advanced degree, about 17 times as high.
+
+### Exercise 11
+
+Replace the code in that chunk so that, instead of the peaks, it plots the predicted probability against age, with one line for each education level. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-splines-and-gams-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, instead of the peaks, it plots the predicted probability against age, with one line for each education level. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-11-answer
+#| echo: true
+#| fig-alt: "Line chart of the predicted probability of earning over 250 thousand dollars in 2009, from 0 to about 0.16, against age, with one line for each of four education levels. All four lines are near zero before 30, rise to a first peak near 41, dip near 50, reach a higher peak at 60, and fall after; the advanced degree line is far above the others, and the high-school line stays below 0.01."
+fit <- gam(
+  I(wage > 250) ~ year + s(age, 5) + education,
+  family = binomial, data = filter(Wage, education != "1. < HS Grad")
+)
+
+expand_grid(age = 18:80, year = 2009, education = levels(Wage$education)[-1]) |>
+  mutate(prob = predict(fit, newdata = pick(age, year, education), type = "response")) |>
+  ggplot(aes(x = age, y = prob, color = education)) +
+  geom_line()
+```
+
+###
+
+On the probability scale the curves are no longer copies of one shape: the same shift in log odds is a big step where the probability is near 15% and a tiny one near 1%, so the lines fan apart in middle age. The dip near 50 rests on only 79 high earners, and a spline with 5 degrees of freedom is flexible enough to follow their noise, so trust the overall rise and fall more than the two peaks.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme. Show the probabilities as percentages, and drop the numbers in front of the education labels. Add a title, axis labels, a legend title, and a caption naming the source and the model. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-splines-and-gams-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Show the probabilities as percentages, and drop the numbers in front of the education labels. Add a title, axis labels, a legend title, and a caption naming the source and the model. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-splines-and-gams-12-answer
+#| echo: true
+#| fig-alt: "Line chart of the predicted chance of earning over $250,000 in 2009, from 0% to about 16%, against age from 18 to 80, with one line each for HS Grad, Some College, College Grad, and Advanced Degree. Between 40 and 65, a man with an advanced degree has an 11% to 16% chance, while a high-school graduate stays under 1%, and every line is near zero before 30."
+fit <- gam(
+  I(wage > 250) ~ year + s(age, 5) + education,
+  family = binomial, data = filter(Wage, education != "1. < HS Grad")
+)
+
+expand_grid(age = 18:80, year = 2009, education = levels(Wage$education)[-1]) |>
+  mutate(
+    prob = predict(fit, newdata = pick(age, year, education), type = "response"),
+    education = fct_inorder(str_remove(education, "^\\d\\. "))
+  ) |>
+  ggplot(aes(x = age, y = prob, color = education)) +
+  geom_line() +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Chance of Earning Over $250,000 by Age and Education, 2009",
+    subtitle = "From 40 to 65, a man with an advanced degree has an 11% to 16% chance,\nwhile a high-school graduate stays under 1%",
+    x = "Age",
+    y = "Predicted chance",
+    color = "Education",
+    caption = "Source: ISLR2 Wage data, from the Current Population Survey, 2003-2009.\nLogistic GAM, excluding men without a high-school diploma."
+  )
+```
+
+###
+
+The Introduction tutorial saw the top earners as a band spread across most ages. The model shows who is likely to be in it: almost nobody under 30, and among men from 40 to 65, those with advanced degrees at more than ten times the rate of high-school graduates.
+
+## Summary
+
+This tutorial covered Chapter 7, "Moving Beyond Linearity," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how polynomials, step functions, regression splines, smoothing splines, local regression, and generalized additive models let a regression curve bend to follow the data, and how cross-validation decides how much it should bend, while modeling air pollution against distance to jobs in Boston and the wages of 3,000 men against their age, education, and year.
+
+For the full technical treatment, read chapters 5 and 9 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which the authors offer free and which cover splines and additive models in depth.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/moving-beyond-linearity/blob/main/analysis.qmd
+```
+
+###
+
+A GAM's strength is also its limit: because the pieces are added, it cannot find an effect of age that differs by education unless we put that interaction in ourselves. Fully flexible methods such as random forests and boosting, in Chapter 8, find interactions on their own, at a cost in interpretability.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/moving-beyond-linearity/
+```
+
+###
+
+Every method in this tutorial trades bias for variance through one setting: the degree of a polynomial, the number of knots, the penalty $\lambda$, or the span $s$. Cross-validation is how we chose that setting here, and it is how you should check any curve an AI fits for you.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "moving-beyond-linearity")
+```

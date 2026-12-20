@@ -167,6 +167,13 @@ tutorial's findings when it is pushed.
   zero on the second component (rural with high arrest rates). NCI60: two breast
   cancer lines (rows 57 and 58, almost certainly the misidentified MDA-MB-435 and
   MDA-N) group with the melanomas under complete linkage, K-means and PCA alike.
+- **Chapter 7.** Boston: the 506 tracts share only 81 `nox` readings; 10-fold CV
+  picks a degree-4 polynomial; `nox` falls steeply out to `dis` of about 6, then
+  levels off near 0.41; a degree-10 polynomial invents a rise past 10.7 that a
+  natural spline avoids. Wage: an additive GAM peaks at age 44, and an advanced
+  degree adds $62,600 at every age; in a logistic GAM without the no-diploma
+  group, the chance of earning over $250,000 is 11% to 16% from 40 to 65 for an
+  advanced degree, under 1% for a high-school graduate, and near zero before 30.
 
 ## Departures from the guide
 

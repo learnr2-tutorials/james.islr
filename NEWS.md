@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 7, *Moving Beyond Linearity* (`moving-beyond-
+  linearity`).
+
 * Added the tutorial for Chapter 12, *Unsupervised Learning* (`unsupervised-
   learning`).
 
