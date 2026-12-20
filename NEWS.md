@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 6, *Linear Model Selection and
+  Regularization* (`model-selection`).
+
 * Added the tutorial for Chapter 2, *Statistical Learning* (`statistical-
   learning`).
 

@@ -1,0 +1,1180 @@
+---
+title: "Linear Model Selection and Regularization"
+subtitle: "Best subset and stepwise selection, Cp, BIC, and cross-validation, then ridge regression, the lasso, and principal components, all fitted to the salaries of baseball players."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 6
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(leaps)
+library(glmnet)
+library(pls)
+library(broom)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 6, "Linear Model Selection and Regularization," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how best subset and stepwise selection choose predictors, how $C_p$, BIC, adjusted $R^2$, and cross-validation choose among models of different sizes, and how the lasso, ridge regression, and principal components regression trade a little bias for less variance, while predicting the salaries of 263 major league baseball players.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `model-selection`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Linear Model Selection and Regularization"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named model-selection. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Linear Model Selection and Regularization\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Least squares works well when $n$, the number of observations, is far larger than $p$, the number of predictors. As $p$ grows toward $n$, its estimates swing more from sample to sample, and the chapter's methods either drop some predictors or pull every coefficient toward zero to steady them.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, **[leaps](https://cran.r-project.org/package=leaps)**, **[glmnet](https://glmnet.stanford.edu/)**, **[pls](https://cran.r-project.org/package=pls)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, leaps, glmnet, pls, and broom, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(leaps)
+library(glmnet)
+library(pls)
+library(broom)
+```
+
+###
+
+**leaps** searches for the best subset of predictors, **glmnet** fits ridge regression and the lasso, and **pls** fits principal components and partial least squares regression. **glmnet** comes from Jerome Friedman, Trevor Hastie, and Robert Tibshirani, two of whom wrote this book, and **broom** turns the objects all three return into tibbles.
+
+## Subset selection
+
+`Hitters` holds the 1986 batting and fielding statistics, the career totals, and the 1987 salary of 322 major league baseball players. We want to predict a player's salary from the other 19 columns, and to find out how many of them, and which, we need.
+
+### Exercise 1
+
+Add a chunk that prints `Hitters` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints Hitters as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-1-answer
+#| echo: true
+Hitters |>
+  as_tibble()
+```
+
+###
+
+Columns from `AtBat` to `Walks`, and `PutOuts` to `Errors`, describe the 1986 season, while `Years` and the columns that start with `C` sum up a whole career. Each player's name is stored as a row name, which `as_tibble()` drops unless told to keep it.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Hitters`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: subset-selection-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Hitters. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Major League Baseball Data from the 1986 and 1987 seasons.
+
+Source:
+
+     This dataset was taken from the StatLib library which is
+     maintained at Carnegie Mellon University. This is part of the data
+     that was used in the 1988 ASA Graphics Section Poster Session. The
+     salary data were originally from Sports Illustrated, April 20,
+     1987. The 1986 and career statistics were obtained from The 1987
+     Baseball Encyclopedia Update published by Collier Books, Macmillan
+     Publishing Company, New York.
+```
+
+###
+
+The Format section of the same page gives the unit that matters most: `Salary` is the salary on opening day of 1987, in thousands of dollars. The data were collected for a 1988 poster competition, so the salaries and the statistics come from two different sources, joined by hand.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the missing values in each column of `Hitters`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the missing values in each column of Hitters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-3-answer
+#| echo: true
+Hitters |>
+  is.na() |>
+  colSums()
+```
+
+###
+
+Only `Salary` has gaps: 59 of the 322 players, 18%, have no salary. A player with no response teaches a model nothing, and **glmnet** refuses missing values outright, so we drop those 59 players, as the book does.
+
+### Exercise 4
+
+Replace the code in that chunk so that it creates `hitters`, a copy of `Hitters` without the players whose `Salary` is missing. Then print `hitters` as a tibble that keeps each player's name in a column called `player`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it creates hitters, a copy of Hitters without the players whose Salary is missing. Then print hitters as a tibble that keeps each player's name in a column called player. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-4-answer
+#| echo: true
+hitters <- Hitters |>
+  drop_na(Salary)
+
+hitters |>
+  as_tibble(rownames = "player")
+```
+
+###
+
+`hitters` keeps the names as row names and has no `player` column, so a model of `Salary` on every other column will not try to use a name as a predictor. Now $n = 263$ players, and with the three two-level factors each turned into one 0/1 column, $p = 19$ predictors.
+
+### Exercise 5
+
+Start a new chunk, below the one that creates `hitters`, which shows summary statistics for `Salary`. The rest of this topic happens in this new chunk. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-5
+#| echo: false
+learnr2::question(
+  "Start a new chunk, below the one that creates hitters, which shows summary statistics for Salary. The rest of this topic happens in this new chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-5-answer
+#| echo: true
+hitters |>
+  select(Salary) |>
+  summary()
+```
+
+###
+
+The median player earned \$425,000 and the mean is higher, \$535,900, because a few stars earn far more than everyone else, up to \$2,460,000. Every model in this tutorial predicts salary in thousands of dollars, so an error of 300 means a miss of \$300,000.
+
+### Exercise 6
+
+Replace the code in that chunk so that it makes a scatter plot of `Salary` against `Years`, with partly transparent points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: subset-selection-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of Salary against Years, with partly transparent points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-6-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Salary, in thousands of dollars, against Years in the major leagues, from 1 to 24. Players with one to three years almost all earn under 500, while the spread widens to between about 100 and 2,500 from five years on. Two players with one or two years sit far above the rest of their group, near 900 and 2,100."
+hitters |>
+  ggplot(aes(x = Years, y = Salary)) +
+  geom_point(alpha = 0.5)
+```
+
+###
+
+Salaries stay low for a player's first few years and then spread out, as they would if players can only bargain for big contracts once they are veterans. Two points break that pattern: one player in his first year earns about \$900,000, and one in his second earns over \$2,000,000.
+
+### Exercise 7
+
+Replace the code in that chunk so that it shows the players with two or fewer `Years` who earn more than \$500,000, with their name, `Salary`, `Years`, `AtBat`, `Hits`, and `CAtBat`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the players with two or fewer Years who earn more than $500,000, with their name, Salary, Years, AtBat, Hits, and CAtBat. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-7-answer
+#| echo: true
+hitters |>
+  as_tibble(rownames = "player") |>
+  filter(Years <= 2, Salary > 500) |>
+  select(player, Salary, Years, AtBat, Hits, CAtBat)
+```
+
+###
+
+Mike Schmidt had played third base for the Philadelphia Phillies since 1972, and Terry Kennedy had caught in the majors since 1978, yet their rows give them one or two years, about 20 at-bats in 1986, and a handful of hits. Those statistics cannot be theirs, but we keep both rows, as the book does, knowing that no model will predict their salaries well.
+
+### Exercise 8
+
+Replace the code in that chunk so that it runs best subset selection for `Salary` on all 19 predictors, keeping the best model of every size from 1 to 19. Show a table with one row per size: the number of predictors, $R^2$, adjusted $R^2$, BIC, and $C_p$. Show all 19 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs best subset selection for Salary on all 19 predictors, keeping the best model of every size from 1 to 19. Show a table with one row per size: the number of predictors, R squared, adjusted R squared, BIC, and Cp. Show all 19 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-8-answer
+#| echo: true
+regsubsets(Salary ~ ., data = hitters, nvmax = 19) |>
+  tidy() |>
+  select(r.squared:mallows_cp) |>
+  mutate(predictors = row_number(), .before = 1) |>
+  print(n = 19)
+```
+
+###
+
+With $p = 19$ there are $2^{19} = 524{,}288$ possible models, and *best subset selection* keeps, for each size $k$, the one with the smallest residual sum of squares, $\text{RSS}$. That is why $R^2$ only climbs, from 0.321 to 0.546, so it cannot choose a size, while the criteria that charge for each extra predictor can: BIC is lowest at 6 predictors, $C_p$ at 10, and adjusted $R^2$ is highest at 11.
+
+### Exercise 9
+
+Replace the code in that chunk so that it lists, for the best models with 1 to 8 predictors, the names of the predictors in each. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it lists, for the best models with 1 to 8 predictors, the names of the predictors in each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-9-answer
+#| echo: true
+best <- regsubsets(Salary ~ ., data = hitters, nvmax = 19)
+
+tibble(predictors = 1:8) |>
+  mutate(
+    variables = map_chr(predictors, \(k) str_flatten_comma(names(coef(best, k))[-1]))
+  )
+```
+
+###
+
+Career runs batted in, `CRBI`, is the best single predictor, and `Hits`, `PutOuts`, and the West division join it as the model grows. The models need not nest: the best seven-predictor model drops `AtBat` and `CRBI` and brings in three other career totals, which a method that only adds predictors could never do.
+
+### Exercise 10
+
+Change the code so that it uses backward stepwise selection instead of best subset selection, and lists the same eight models. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-10
+#| echo: false
+learnr2::question(
+  "Change the code so that it uses backward stepwise selection instead of best subset selection, and lists the same eight models. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-10-answer
+#| echo: true
+backward <- regsubsets(Salary ~ ., data = hitters, nvmax = 19, method = "backward")
+
+tibble(predictors = 1:8) |>
+  mutate(
+    variables = map_chr(predictors, \(k) str_flatten_comma(names(coef(backward, k))[-1]))
+  )
+```
+
+###
+
+*Backward stepwise selection* starts from all 19 predictors and removes the least useful one at a time, fitting only $1 + p(p+1)/2 = 191$ models, and here it keeps career runs, `CRuns`, where best subset keeps `CRBI`. The two career totals have a correlation of 0.946, so either tells a model nearly the same thing, and which one a method picks says little about which one matters.
+
+### Exercise 11
+
+Replace the code in that chunk so that it shows the coefficients of the best six-predictor model, the one BIC chose, as a tibble with one row per term. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the coefficients of the best six-predictor model, the one BIC chose, as a tibble with one row per term. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-11-answer
+#| echo: true
+regsubsets(Salary ~ ., data = hitters, nvmax = 19) |>
+  coef(6) |>
+  enframe(name = "term", value = "estimate")
+```
+
+###
+
+Each 1986 hit adds about \$7,600 to a salary, but each at-bat takes away about \$1,870, so for the same number of hits, more at-bats, which means a lower batting average, costs a player money. Players in the West division earn about \$123,000 less than East players with the same statistics.
+
+### Exercise 12
+
+Replace the code in that chunk so that it estimates the test error of the best model of each size with 10-fold cross-validation. Use `set.seed(1)` and assign the 263 players at random to ten folds of nearly equal size. For each fold, run best subset selection on the other nine folds only, and compute the mean squared error (MSE) of each size's best model on the held-out fold. Show, for each size, the average MSE across the ten folds and its standard error. Show all 19 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: subset-selection-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it estimates the test error of the best model of each size with 10-fold cross-validation. Use set.seed(1) and assign the 263 players at random to ten folds of nearly equal size. For each fold, run best subset selection on the other nine folds only, and compute the mean squared error (MSE) of each size's best model on the held-out fold. Show, for each size, the average MSE across the ten folds and its standard error. Show all 19 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-12-answer
+#| echo: true
+set.seed(1)
+folds <- sample(rep(1:10, length.out = nrow(hitters)))
+X <- model.matrix(Salary ~ ., hitters)
+
+tibble(fold = 1:10) |>
+  mutate(
+    fit = map(fold, \(f) regsubsets(Salary ~ ., data = hitters[folds != f, ], nvmax = 19))
+  ) |>
+  expand_grid(predictors = 1:19) |>
+  mutate(mse = pmap_dbl(list(fit, fold, predictors), \(fit, f, k) {
+    b <- coef(fit, k)
+    mean((hitters$Salary[folds == f] - X[folds == f, names(b)] %*% b)^2)
+  })) |>
+  summarize(cv_mse = mean(mse), se = sd(mse) / sqrt(n()), .by = predictors) |>
+  print(n = 19)
+```
+
+###
+
+The selection runs inside each fold because choosing predictors is part of fitting: had we chosen them on all 263 players first, the held-out players would already have shaped the model, and the error would look too small. The lowest average error is at 10 predictors, 109,366, but its standard error is 18,865, so the differences among the larger models are small beside the noise.
+
+### Exercise 13
+
+Add a plot to the code, of the cross-validated MSE against the number of predictors, with points, a line, and error bars that reach one standard error above and below each point. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: subset-selection-13
+#| echo: false
+learnr2::question(
+  "Add a plot to the code, of the cross-validated MSE against the number of predictors, with points, a line, and error bars that reach one standard error above and below each point. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-13-answer
+#| echo: true
+#| fig-alt: "Line chart with points and error bars of cross-validated MSE, on the y-axis, against the number of predictors, from 1 to 19. The error falls from about 143,000 with one predictor to its lowest, about 109,000, at 10, and stays near 115,000 after that, with error bars about 18,000 long on each side that overlap at every size from 2 on."
+set.seed(1)
+folds <- sample(rep(1:10, length.out = nrow(hitters)))
+X <- model.matrix(Salary ~ ., hitters)
+
+tibble(fold = 1:10) |>
+  mutate(
+    fit = map(fold, \(f) regsubsets(Salary ~ ., data = hitters[folds != f, ], nvmax = 19))
+  ) |>
+  expand_grid(predictors = 1:19) |>
+  mutate(mse = pmap_dbl(list(fit, fold, predictors), \(fit, f, k) {
+    b <- coef(fit, k)
+    mean((hitters$Salary[folds == f] - X[folds == f, names(b)] %*% b)^2)
+  })) |>
+  summarize(cv_mse = mean(mse), se = sd(mse) / sqrt(n()), .by = predictors) |>
+  ggplot(aes(x = predictors, y = cv_mse)) +
+  geom_line() +
+  geom_point() +
+  geom_errorbar(aes(ymin = cv_mse - se, ymax = cv_mse + se), width = 0.2)
+```
+
+###
+
+The *one-standard-error rule* picks the smallest model whose error is within one standard error of the lowest: here, below $109{,}366 + 18{,}865 = 128{,}231$. The two-predictor model, `Hits` and `CRBI`, scores 126,817 and passes, so a model a fifth the size of the winner predicts about as well as far as ten folds can tell.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Put the square root of the MSE on the y-axis, so that it reads as a typical prediction error, shown in dollars, and take the square root of the ends of each error bar too. Draw the error bars in gray, and add a dashed horizontal line at the one-standard-error threshold: the square root of the lowest MSE plus its standard error. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: subset-selection-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Put the square root of the MSE on the y-axis, so that it reads as a typical prediction error, shown in dollars, and take the square root of the ends of each error bar too. Draw the error bars in gray, and add a dashed horizontal line at the one-standard-error threshold: the square root of the lowest MSE plus its standard error. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: subset-selection-14-answer
+#| echo: true
+#| fig-alt: "Line chart with points and gray error bars of the cross-validated typical prediction error, in dollars, against the number of predictors in the best model, from 1 to 19, with a dashed line near $358,000. The error is lowest, about $331,000, at 10 predictors, but the two-predictor model, at about $356,000, already sits below the dashed line, as the subtitle states."
+set.seed(1)
+folds <- sample(rep(1:10, length.out = nrow(hitters)))
+X <- model.matrix(Salary ~ ., hitters)
+
+tibble(fold = 1:10) |>
+  mutate(
+    fit = map(fold, \(f) regsubsets(Salary ~ ., data = hitters[folds != f, ], nvmax = 19))
+  ) |>
+  expand_grid(predictors = 1:19) |>
+  mutate(mse = pmap_dbl(list(fit, fold, predictors), \(fit, f, k) {
+    b <- coef(fit, k)
+    mean((hitters$Salary[folds == f] - X[folds == f, names(b)] %*% b)^2)
+  })) |>
+  summarize(cv_mse = mean(mse), se = sd(mse) / sqrt(n()), .by = predictors) |>
+  mutate(threshold = sqrt(min(cv_mse) + se[which.min(cv_mse)])) |>
+  ggplot(aes(x = predictors, y = sqrt(cv_mse))) +
+  geom_errorbar(
+    aes(ymin = sqrt(cv_mse - se), ymax = sqrt(cv_mse + se)),
+    width = 0.2,
+    color = "gray60"
+  ) +
+  geom_line() +
+  geom_point() +
+  geom_hline(aes(yintercept = threshold), linetype = "dashed") +
+  scale_y_continuous(labels = scales::label_dollar(scale = 1000)) +
+  theme_minimal() +
+  labs(
+    title = "Cross-Validated Salary Prediction Error by Model Size",
+    subtitle = "Ten predictors give the lowest error, but two, Hits and CRBI, come within\none standard error of it",
+    x = "Number of predictors in the best model",
+    y = "Typical prediction error",
+    caption = "Source: ISLR2 Hitters data, 1986 statistics and 1987 salaries"
+  )
+```
+
+###
+
+Even the best model misses a typical salary by about \$331,000, against a standard deviation of \$451,000 for salaries themselves, so 1986 statistics explain only part of what a player is paid. Best subset selection searched 524,288 possible models in each of the ten folds, which **leaps** does quickly with shortcuts for 19 predictors, but the search becomes infeasible beyond about 40.
+
+### Exercise 15
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Choose a Hitters model size by cross-validation
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: subset-selection-15
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Choose a Hitters model size by cross-validation In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+7c41d2e (HEAD -> main, origin/main) Choose a Hitters model size by cross-validation
+a93f0b6 Create analysis.qmd
+4e1c8d7 Initial commit
+```
+
+###
+
+Subset selection makes a yes-or-no choice for each predictor, so a small change in the data can flip a predictor in or out and change the predictions a lot. *Shrinkage* methods keep every predictor but pull the coefficients toward zero smoothly, which steadies them.
+
+## Ridge regression and the lasso
+
+Ridge regression and the lasso fit all 19 predictors at once, but add a penalty for large coefficients. A *tuning parameter*, $\lambda$, sets how heavy the penalty is, and cross-validation chooses it. We use the same 263 players and the same ten folds as before, so the errors compare directly.
+
+### Exercise 1
+
+Add a new chunk, at the end of `analysis.qmd`, that creates three objects. `x` is a matrix of the 19 predictors, with each factor turned into a 0/1 column and no intercept column. `y` is the vector of salaries. `folds` holds the same ten folds as before, made with `set.seed(1)`. Show the dimensions of `x`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk, at the end of analysis.qmd, that creates three objects. x is a matrix of the 19 predictors, with each factor turned into a 0/1 column and no intercept column. y is the vector of salaries. folds holds the same ten folds as before, made with set.seed(1). Show the dimensions of x. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-1-answer
+#| echo: true
+x <- model.matrix(Salary ~ ., hitters)[, -1]
+y <- hitters$Salary
+set.seed(1)
+folds <- sample(rep(1:10, length.out = nrow(hitters)))
+
+dim(x)
+```
+
+###
+
+**glmnet** takes a numeric matrix and a response vector, not a formula and a data frame, so the factors become `LeagueN`, `DivisionW`, and `NewLeagueN`, each 1 for the named level and 0 otherwise. This `x` is the book's $\mathbf{X}$, with $n = 263$ rows and $p = 19$ columns, and `y` is its $\mathbf{y}$.
+
+### Exercise 2
+
+Start a new chunk, below that one, which fits ridge regression of `y` on `x` at **glmnet**'s default sequence of $\lambda$ values, and plots each coefficient against $\lambda$, on a log scale, with one colored line per predictor. The rest of this topic happens in this new chunk. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk, below that one, which fits ridge regression of y on x at glmnet's default sequence of lambda values, and plots each coefficient against lambda, on a log scale, with one colored line per predictor. The rest of this topic happens in this new chunk. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-2-answer
+#| echo: true
+#| fig-alt: "Line chart of 19 ridge regression coefficients, on the y-axis, against lambda on a log scale, from about 25 to 250,000, with one colored line per predictor. One line starts near -123 and another near 53 at the smallest lambda, while the other 17 lines stay close to zero everywhere, and all lines reach zero at the largest lambda."
+glmnet(x, y, alpha = 0) |>
+  tidy() |>
+  filter(term != "(Intercept)") |>
+  ggplot(aes(x = lambda, y = estimate, color = term)) +
+  geom_line() +
+  scale_x_log10()
+```
+
+###
+
+*Ridge regression* chooses the coefficients that minimize $\text{RSS} + \lambda \sum_{j=1}^{p} \beta_j^2$, so a larger $\lambda$ makes large coefficients more costly and pulls them toward zero. The two lines that stand out belong to `DivisionW` and `LeagueN`, which change by 1 at a time, while a career total such as `CAtBat` runs into the thousands and so gets a coefficient too small to see.
+
+### Exercise 3
+
+Change the code so that it standardizes each column of `x`, to a mean of 0 and a standard deviation of 1, before fitting. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-3
+#| echo: false
+learnr2::question(
+  "Change the code so that it standardizes each column of x, to a mean of 0 and a standard deviation of 1, before fitting. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-3-answer
+#| echo: true
+#| fig-alt: "Line chart of 19 standardized ridge regression coefficients against lambda on a log scale, with one colored line per predictor. At the smallest lambda the coefficients spread from about -100 to 125, and as lambda grows they all bend smoothly toward zero, with none reaching zero before the largest lambda."
+glmnet(scale(x), y, alpha = 0) |>
+  tidy() |>
+  filter(term != "(Intercept)") |>
+  ggplot(aes(x = lambda, y = estimate, color = term)) +
+  geom_line() +
+  scale_x_log10()
+```
+
+###
+
+Each coefficient now shows the change in salary, in thousands of dollars, for a one-standard-deviation change in its predictor, so the lines compare fairly. The penalty treats every $\beta_j$ alike, so ridge regression is only sensible on standardized predictors, $\tilde{x}_{ij} = x_{ij} / s_j$, where $s_j$ is the standard deviation of predictor $j$, which **glmnet** does inside by default before reporting coefficients on the original scale.
+
+### Exercise 4
+
+Change the code so that it fits the lasso instead of ridge regression, and so that each line runs all the way to zero rather than stopping where its coefficient becomes zero. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-4
+#| echo: false
+learnr2::question(
+  "Change the code so that it fits the lasso instead of ridge regression, and so that each line runs all the way to zero rather than stopping where its coefficient becomes zero. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-4-answer
+#| echo: true
+#| fig-alt: "Line chart of 19 standardized lasso coefficients against lambda on a log scale, from about 0.16 to 255, with one colored line per predictor. At the smallest lambda the coefficients spread from about -310 to 460, and as lambda grows the lines reach exactly zero one after another, until only a few remain above zero beyond a lambda of 10."
+glmnet(scale(x), y, alpha = 1) |>
+  tidy(return_zeros = TRUE) |>
+  filter(term != "(Intercept)") |>
+  ggplot(aes(x = lambda, y = estimate, color = term)) +
+  geom_line() +
+  scale_x_log10()
+```
+
+###
+
+The *lasso* minimizes $\text{RSS} + \lambda \sum_{j=1}^{p} |\beta_j|$, a penalty on absolute values rather than squares. That change lets coefficients reach exactly zero, so, unlike ridge regression, the lasso also selects predictors, and the models it gives are *sparse*.
+
+### Exercise 5
+
+Replace the code in that chunk so that it fits the lasso again, to `x` itself, and shows, for each predictor, the largest $\lambda$ at which its coefficient is not zero, sorted from largest to smallest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the lasso again, to x itself, and shows, for each predictor, the largest lambda at which its coefficient is not zero, sorted from largest to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-5-answer
+#| echo: true
+glmnet(x, y, alpha = 1) |>
+  tidy() |>
+  filter(term != "(Intercept)") |>
+  summarize(enters = max(lambda), .by = term) |>
+  arrange(desc(enters))
+```
+
+###
+
+Reading from the largest $\lambda$ down, `CRBI` enters first, at 233, then `CRuns`, `Hits`, `Walks`, `PutOuts`, and `DivisionW`, close to the order in which best subset selection added predictors. The lasso takes in both `CRBI` and `CRuns`, which best subset and backward selection treated as substitutes.
+
+### Exercise 6
+
+Replace the code in that chunk so that it chooses $\lambda$ for the lasso by 10-fold cross-validation, using `folds` to assign the players to folds, and prints the result. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it chooses lambda for the lasso by 10-fold cross-validation, using folds to assign the players to folds, and prints the result. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-6-answer
+#| echo: true
+cv.glmnet(x, y, alpha = 1, foldid = folds)
+```
+
+###
+
+The lowest cross-validated MSE, 113,582, comes at $\lambda = 1.84$, with 15 predictors, and the one-standard-error rule picks $\lambda = 69.4$, with only 6 predictors and an MSE of 129,171. Best subset selection's lowest MSE on the same folds was 109,366, so on these data the lasso buys no accuracy, but it does give a far smaller model at a similar error.
+
+### Exercise 7
+
+Change the code so that it shows the lasso's coefficients at the $\lambda$ the one-standard-error rule picks. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-7
+#| echo: false
+learnr2::question(
+  "Change the code so that it shows the lasso's coefficients at the lambda the one-standard-error rule picks. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-7-answer
+#| echo: true
+cv.glmnet(x, y, alpha = 1, foldid = folds) |>
+  coef(s = "lambda.1se")
+```
+
+###
+
+Five of the six, `Hits`, `Walks`, `CRBI`, `DivisionW`, and `PutOuts`, are also in BIC's six-predictor model, but the coefficients are much smaller: the West division costs about \$8,000 here against about \$123,000 there. The lasso moves every coefficient toward zero by about the same amount and stops any that would cross it at zero, so it shrinks and selects in one step.
+
+### Exercise 8
+
+Replace the code in that chunk so that it chooses $\lambda$ for ridge regression by cross-validation on the same folds, over 100 values of $\lambda$ from $10^{10}$ down to $10^{-2}$, evenly spaced on a log scale, and prints the result. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it chooses lambda for ridge regression by cross-validation on the same folds, over 100 values of lambda from 10^10 down to 10^-2, evenly spaced on a log scale, and prints the result. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-8-answer
+#| echo: true
+cv.glmnet(x, y, alpha = 0, lambda = 10^seq(10, -2, length.out = 100), foldid = folds)
+```
+
+###
+
+Ridge regression's best MSE, 113,192 at $\lambda = 8.1$, is almost the same as the lasso's, and it keeps all 19 predictors at every $\lambda$, as it must. The book expects ridge to win when many predictors each matter a little and the lasso when a few matter a lot, and on `Hitters` neither wins, which is why we let cross-validation decide.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits principal components regression of `Salary` on the other columns of `hitters`, with each predictor standardized, cross-validated on the same folds. Show the cross-validated MSE for each number of components, from none to 19, in a tibble with all 20 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits principal components regression of Salary on the other columns of hitters, with each predictor standardized, cross-validated on the same folds. Show the cross-validated MSE for each number of components, from none to 19, in a tibble with all 20 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-9-answer
+#| echo: true
+pcr(
+  Salary ~ .,
+  data = hitters,
+  scale = TRUE,
+  validation = "CV",
+  segments = split(seq_along(folds), folds)
+) |>
+  MSEP(estimate = "CV") |>
+  pluck("val") |>
+  drop() |>
+  enframe(name = "components", value = "cv_mse") |>
+  print(n = 20)
+```
+
+###
+
+*Principal components regression* (PCR) replaces the 19 predictors with $M$ new ones, $Z_m = \sum_{j=1}^{p} \phi_{jm} X_j$, the combinations along which the predictors vary most, and regresses salary on those. One component already cuts the MSE from 204,285 to 123,479, but the lowest, 113,576, needs 16, and because every component mixes all 19 predictors, PCR selects nothing.
+
+### Exercise 10
+
+Change the code so that it fits partial least squares instead of principal components regression. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-10
+#| echo: false
+learnr2::question(
+  "Change the code so that it fits partial least squares instead of principal components regression. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-10-answer
+#| echo: true
+plsr(
+  Salary ~ .,
+  data = hitters,
+  scale = TRUE,
+  validation = "CV",
+  segments = split(seq_along(folds), folds)
+) |>
+  MSEP(estimate = "CV") |>
+  pluck("val") |>
+  drop() |>
+  enframe(name = "components", value = "cv_mse") |>
+  print(n = 20)
+```
+
+###
+
+Principal components ignore salary when they are built, while *partial least squares* weights each predictor by how strongly it relates to salary, so its first component does better, 120,283 against 123,479. Its lowest MSE, 113,703 with 8 components, again matches ridge regression and the lasso: on these data, every method lands at about the same error.
+
+### Exercise 11
+
+Replace the code in that chunk so that it cross-validates the lasso on `folds` again, and plots the coefficient paths of the lasso fitted to all 263 players, with coefficients for standardized predictors and $\lambda$ on a log scale. Draw the six predictors that the one-standard-error rule keeps in color and the other 13 in light gray, and add dashed vertical lines at the $\lambda$ with the lowest error and at the one the one-standard-error rule picks. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it cross-validates the lasso on folds again, and plots the coefficient paths of the lasso fitted to all 263 players, with coefficients for standardized predictors and lambda on a log scale. Draw the six predictors that the one-standard-error rule keeps in color and the other 13 in light gray, and add dashed vertical lines at the lambda with the lowest error and at the one the one-standard-error rule picks. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-11-answer
+#| echo: true
+#| fig-alt: "Line chart of standardized lasso coefficients against lambda on a log scale, with six predictors in color, CRBI, CRuns, DivisionW, Hits, PutOuts, and Walks, and 13 in light gray, and dashed vertical lines near lambda 2 and 70. At the right-hand line only the six colored lines are above or below zero, with CRBI the largest."
+cv_lasso <- cv.glmnet(x, y, alpha = 1, foldid = folds)
+
+cv_lasso$glmnet.fit |>
+  tidy(return_zeros = TRUE) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    estimate = estimate * sd(x[, unique(term)]),
+    kept = any(estimate != 0 & lambda == cv_lasso$lambda.1se),
+    .by = term
+  ) |>
+  ggplot(aes(x = lambda, y = estimate, group = term)) +
+  geom_line(data = \(d) filter(d, !kept), color = "gray80") +
+  geom_line(data = \(d) filter(d, kept), aes(color = term)) +
+  geom_vline(
+    xintercept = c(cv_lasso$lambda.min, cv_lasso$lambda.1se),
+    linetype = "dashed"
+  ) +
+  scale_x_log10()
+```
+
+###
+
+Left of the line at $\lambda = 1.84$ the gray paths fan out, many of them toward large negative values, as correlated career totals offset one another. Between the two lines the error rises by less than one standard error, while the model loses 9 of its 15 predictors.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme. Label the colored lines in the legend with readable names, such as "Career RBIs" for `CRBI` and "West division" for `DivisionW`. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: ridge-regression-and-the-lasso-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Label the colored lines in the legend with readable names, such as \"Career RBIs\" for CRBI and \"West division\" for DivisionW. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: ridge-regression-and-the-lasso-12-answer
+#| echo: true
+#| fig-alt: "Line chart of standardized lasso coefficients, in thousands of dollars per standard deviation, against lambda on a log scale, with six predictors in color, Career RBIs, Career runs, Hits, Put-outs, Walks, and West division, the other 13 in light gray, and dashed lines at the lowest-error lambda and at the one-standard-error lambda. At the one-standard-error lambda only the six colored predictors remain, and career RBIs has the largest coefficient."
+cv_lasso <- cv.glmnet(x, y, alpha = 1, foldid = folds)
+
+cv_lasso$glmnet.fit |>
+  tidy(return_zeros = TRUE) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    estimate = estimate * sd(x[, unique(term)]),
+    kept = any(estimate != 0 & lambda == cv_lasso$lambda.1se),
+    .by = term
+  ) |>
+  ggplot(aes(x = lambda, y = estimate, group = term)) +
+  geom_line(data = \(d) filter(d, !kept), color = "gray80") +
+  geom_line(data = \(d) filter(d, kept), aes(color = term)) +
+  geom_vline(
+    xintercept = c(cv_lasso$lambda.min, cv_lasso$lambda.1se),
+    linetype = "dashed"
+  ) +
+  scale_x_log10() +
+  scale_color_discrete(
+    labels = c(
+      CRBI = "Career RBIs",
+      CRuns = "Career runs",
+      DivisionW = "West division",
+      Hits = "Hits",
+      PutOuts = "Put-outs",
+      Walks = "Walks"
+    )
+  ) +
+  theme_minimal() +
+  labs(
+    title = "Lasso Coefficient Paths for Predicting Salary",
+    subtitle = "At the one-standard-error lambda, the lasso keeps 6 of 19 predictors,\nand career RBIs count the most",
+    x = "Lambda (log scale)",
+    y = "Coefficient per standard deviation\n(thousands of dollars)",
+    color = "Kept predictor",
+    caption = "Source: ISLR2 Hitters data, 1986 statistics and 1987 salaries"
+  )
+```
+
+###
+
+At the right-hand line, a one-standard-deviation rise in career RBIs adds about \$109,000 to the predicted salary, more than any other predictor. These six are one good model among many, since with predictors as correlated as these, a new sample of players could well lead the lasso to a different six.
+
+## Summary
+
+This tutorial covered Chapter 6, "Linear Model Selection and Regularization," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how best subset and stepwise selection choose predictors, how $C_p$, BIC, adjusted $R^2$, and cross-validation choose among models of different sizes, and how the lasso, ridge regression, and principal components regression trade a little bias for less variance, while predicting the salaries of 263 major league baseball players.
+
+For the theory behind these methods, read Chapter 3 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which the chapter cites and its authors offer free. For the software, read [*An Introduction to `glmnet`*](https://glmnet.stanford.edu/articles/glmnet.html), the package's own vignette.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/model-selection/blob/main/analysis.qmd
+```
+
+###
+
+$C_p$, AIC, BIC, and adjusted $R^2$ all depend on an estimate of the error variance, $\hat{\sigma}^2$, which is 0 when $p \ge n$, so they fail for high-dimensional data. Cross-validation, ridge regression, and the lasso still work there, which is why they are the tools for data with more predictors than observations.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/model-selection/
+```
+
+###
+
+With many predictors, some will look useful by chance, so a training $R^2$ near 1 proves nothing, and only error on new data, or a cross-validated estimate of it, shows how well a model predicts. When an AI hands you a model chosen from many, ask how its error was measured.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "model-selection")
+```

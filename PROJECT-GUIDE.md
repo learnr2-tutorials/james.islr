@@ -191,6 +191,11 @@ tutorial's findings when it is pushed.
   out-of-state tuition the gap shrinks to about 1 point. Simulated two-class data:
   Bayes error 0.135; KNN test error is lowest (about 0.167) near K = 11, while
   K = 1 has zero training error but 0.208 test error.
+- **Chapter 6.** Hitters: Mike Schmidt and Terry Kennedy are recorded with 1-2
+  years and about 20 at-bats (data errors, kept); 10-fold CV is lowest at 10
+  predictors but the one-standard-error rule picks Hits and CRBI; ridge, lasso,
+  PCR and PLS reach almost the same minimum error; the lasso at the
+  one-standard-error λ keeps 6 of 19 predictors, led by career RBIs.
 
 ## Departures from the guide
 
