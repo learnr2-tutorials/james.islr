@@ -125,7 +125,7 @@
 <li>
 <strong>Students arrive</strong> having done the <em>Whole game</em> tutorials of <a href="https://github.com/learnr2-tutorials/wickham.r4ds" class="external-link"><strong>wickham.r4ds</strong></a> (Chapters 1 to 8) and the regression tutorials of <a href="https://github.com/learnr2-tutorials/ismay.moderndive" class="external-link"><strong>ismay.moderndive</strong></a>, or the equivalent.</li>
 <li>
-<strong>The book’s labs are R, but we write our own code.</strong> Lab code is part of the book’s text, so it is not copied either. Our answers follow the shared code style (style rules §4): tidyverse pipes for data and plots, and the modeling packages the labs use, where they are on CRAN and fast: <strong>ISLR2</strong> (data), <strong>MASS</strong>, <strong>boot</strong>, <strong>glmnet</strong>, <strong>leaps</strong>, <strong>pls</strong>, <strong>splines</strong>, <strong>gam</strong>, <strong>tree</strong>, <strong>randomForest</strong>, <strong>gbm</strong>, <strong>BART</strong>, <strong>e1071</strong>, <strong>survival</strong>, and <strong>broom</strong>.</li>
+<strong>The book’s labs are R, but we write our own code.</strong> Lab code is part of the book’s text, so it is not copied either. Our answers follow the shared code style (style rules §4): tidyverse pipes for data and plots, and the modeling packages the labs use, where they are on CRAN and fast: <strong>ISLR2</strong> (data), <strong>MASS</strong>, <strong>boot</strong>, <strong>glmnet</strong>, <strong>leaps</strong>, <strong>pls</strong>, <strong>splines</strong>, <strong>gam</strong>, <strong>tree</strong>, <strong>randomForest</strong>, <strong>gbm</strong>, <strong>BART</strong>, <strong>e1071</strong>, <strong>class</strong> (KNN), <strong>survival</strong>, and <strong>broom</strong>.</li>
 <li>
 <strong>Deep learning (Chapter 10).</strong> The labs use <strong>torch</strong> (with <strong>luz</strong>), which downloads a large library on first use and cannot run at render. The tutorial fits small networks with <strong>nnet</strong> (one hidden layer), which ships with R, and explains in knowledge drops what torch adds. Code we write for torch may be shown in an unevaluated block.</li>
 <li>
@@ -163,6 +163,10 @@
 <strong>Topic order.</strong> Print, help page, odd column, summary, counts, rough plot, finished plot.</li>
 <li>
 <strong>Labels.</strong> <code>## Student Information</code> (<code>student-information-1</code>) and <code>your-answers-1/2</code>, as in walker.census.</li>
+<li>
+<strong>Simulated data in its own chunk.</strong> A topic built on simulated data makes it, and any train/test split, in a data chunk; the prompt spells out the draw order (all of <code>x1</code>, then all of <code>x2</code>) so every student gets the same numbers. A dataset stored as a list (<code>Khan</code>) is turned into tibbles there too.</li>
+<li>
+<strong>KNN.</strong> <code><a href="https://rdrr.io/pkg/class/man/knn.html" class="external-link">class::knn()</a></code> breaks ties, and near-ties, at random, so every KNN chunk sets <code>set.seed(1)</code> and uses odd K; the prompt says why.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="discoveries-already-made">Discoveries already made<a class="anchor" aria-label="anchor" href="#discoveries-already-made"></a></h2>
@@ -181,6 +185,10 @@
 <strong>Chapter 12.</strong> USArrests: on scaled PCA the South is the only region below zero on the second component (rural with high arrest rates). NCI60: two breast cancer lines (rows 57 and 58, almost certainly the misidentified MDA-MB-435 and MDA-N) group with the melanomas under complete linkage, K-means and PCA alike.</li>
 <li>
 <strong>Chapter 7.</strong> Boston: the 506 tracts share only 81 <code>nox</code> readings; 10-fold CV picks a degree-4 polynomial; <code>nox</code> falls steeply out to <code>dis</code> of about 6, then levels off near 0.41; a degree-10 polynomial invents a rise past 10.7 that a natural spline avoids. Wage: an additive GAM peaks at age 44, and an advanced degree adds $62,600 at every age; in a logistic GAM without the no-diploma group, the chance of earning over $250,000 is 11% to 16% from 40 to 65 for an advanced degree, under 1% for a high-school graduate, and near zero before 30.</li>
+<li>
+<strong>Chapter 9.</strong> Simulated circle: test errors out of 800 are 318 for a linear kernel, 8 for degree-2 polynomial, 22 for radial. Khan: from cost 0.001 to 100 the linear SVM is identical (0 training errors, the same 2 of 20 test errors, both neuroblastomas called Ewing’s sarcoma); with shuffled labels it still makes 0 training errors but 14 of 20 test errors.</li>
+<li>
+<strong>Chapter 2.</strong> College: Cazenovia College’s graduation rate is 118% (dropped); private colleges graduate 12.9 points more than public ones, but at the same out-of-state tuition the gap shrinks to about 1 point. Simulated two-class data: Bayes error 0.135; KNN test error is lowest (about 0.167) near K = 11, while K = 1 has zero training error but 0.208 test error.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="departures-from-the-guide">Departures from the guide<a class="anchor" aria-label="anchor" href="#departures-from-the-guide"></a></h2>

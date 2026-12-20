@@ -90,7 +90,7 @@ Each chapter’s tutorial:
   plots, and the modeling packages the labs use, where they are on CRAN
   and fast: **ISLR2** (data), **MASS**, **boot**, **glmnet**, **leaps**,
   **pls**, **splines**, **gam**, **tree**, **randomForest**, **gbm**,
-  **BART**, **e1071**, **survival**, and **broom**.
+  **BART**, **e1071**, **class** (KNN), **survival**, and **broom**.
 - **Deep learning (Chapter 10).** The labs use **torch** (with **luz**),
   which downloads a large library on first use and cannot run at render.
   The tutorial fits small networks with **nnet** (one hidden layer),
@@ -149,6 +149,14 @@ Each chapter’s tutorial:
   plot, finished plot.
 - **Labels.** `## Student Information` (`student-information-1`) and
   `your-answers-1/2`, as in walker.census.
+- **Simulated data in its own chunk.** A topic built on simulated data
+  makes it, and any train/test split, in a data chunk; the prompt spells
+  out the draw order (all of `x1`, then all of `x2`) so every student
+  gets the same numbers. A dataset stored as a list (`Khan`) is turned
+  into tibbles there too.
+- **KNN.** [`class::knn()`](https://rdrr.io/pkg/class/man/knn.html)
+  breaks ties, and near-ties, at random, so every KNN chunk sets
+  `set.seed(1)` and uses odd K; the prompt says why.
 
 ## Discoveries already made
 
@@ -203,6 +211,18 @@ each tutorial’s findings when it is pushed.
   every age; in a logistic GAM without the no-diploma group, the chance
   of earning over \$250,000 is 11% to 16% from 40 to 65 for an advanced
   degree, under 1% for a high-school graduate, and near zero before 30.
+- **Chapter 9.** Simulated circle: test errors out of 800 are 318 for a
+  linear kernel, 8 for degree-2 polynomial, 22 for radial. Khan: from
+  cost 0.001 to 100 the linear SVM is identical (0 training errors, the
+  same 2 of 20 test errors, both neuroblastomas called Ewing’s sarcoma);
+  with shuffled labels it still makes 0 training errors but 14 of 20
+  test errors.
+- **Chapter 2.** College: Cazenovia College’s graduation rate is 118%
+  (dropped); private colleges graduate 12.9 points more than public
+  ones, but at the same out-of-state tuition the gap shrinks to about 1
+  point. Simulated two-class data: Bayes error 0.135; KNN test error is
+  lowest (about 0.167) near K = 11, while K = 1 has zero training error
+  but 0.208 test error.
 
 ## Departures from the guide
 

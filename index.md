@@ -67,6 +67,15 @@ Each is listed here when it is added.
   separate band above \$250,000 at every age from 26 to 66. The Smarket
   topic finds that in every year from 2001 to 2005 the S&P 500 rose more
   often after a down day than after an up day.
+- *Statistical Learning* (“statistical-learning”). Chapter 2: the
+  unknown function f, prediction and inference, parametric and
+  non-parametric fits, training and test error, the Bayes classifier,
+  and K-nearest neighbors. The College topic finds that private colleges
+  graduate 12.9 points more of their students than public ones, but at
+  the same out-of-state tuition the gap shrinks to about 1 point. The
+  simulated topic finds that KNN’s test error is lowest, about 17%, near
+  K = 11, close to the Bayes error rate of 13.5%, while training error
+  falls to zero at K = 1.
 - *Linear Regression* (“linear-regression”). Chapter 3: least squares,
   standard errors, t- and F-tests, dummy variables, interactions, and
   residual and leverage plots, through two of the chapter’s simulated
@@ -106,6 +115,14 @@ Each is listed here when it is added.
   finds that every tree ensemble beats both linear regression and a
   single tree, but the 11 test tracts whose values were capped at
   \$50,000 cause a quarter to a half of each model’s error.
+- *Support Vector Machines* (“support-vector-machines”). Chapter 9:
+  hyperplanes, the maximal margin and support vector classifiers, cost,
+  and kernels, fit with **e1071**. The simulated-data topic finds that
+  degree-2 polynomial and radial kernels trace a known circular boundary
+  (8 and 22 of 800 test errors), while a linear kernel
+  misclassifies 318. The gene-expression topic finds that on the Khan
+  tumor data, from a cost of 0.001 up, a linear SVM separates all 63
+  training samples and misclassifies the same 2 of 20 test samples.
 - *Survival Analysis and Censored Data* (“survival-analysis”). Chapter
   11: censoring, Kaplan-Meier curves, the log-rank test, and Cox’s
   proportional hazards model. The BrainCancer topic finds that

@@ -20,6 +20,11 @@ and submit evidence of each step.
   unsupervised learning, regression and classification, notation, the
   Wage and Smarket data
 
+- **Statistical Learning** (statistical-learning): Chapter 2 — the
+  function f, prediction and inference, parametric and non-parametric
+  fits, training and test MSE, the Bayes classifier, K-nearest
+  neighbors, the bias-variance trade-off
+
 - **Linear Regression** (linear-regression): Chapter 3 — simple and
   multiple regression, standard errors and F-tests, collinearity,
   prediction intervals, dummy variables, interactions, residual and
@@ -38,6 +43,11 @@ and submit evidence of each step.
 - **Tree-Based Methods** (tree-based-methods): Chapter 8 —
   classification and regression trees, pruning, bagging, random forests,
   boosting, and BART
+
+- **Support Vector Machines** (support-vector-machines): Chapter 9 —
+  hyperplanes, maximal margin classifier, support vector classifier and
+  cost, polynomial and radial kernels, cross-validation with tune(),
+  one-versus-one classification, gene expression data
 
 - **Survival Analysis and Censored Data** (survival-analysis): Chapter
   11 — censoring, Kaplan-Meier curves, the log-rank test, Cox
