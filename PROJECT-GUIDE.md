@@ -144,6 +144,13 @@ tutorial's findings when it is pushed.
   quadratic fits agree within 1 mpg at 100 horsepower, spread over 4 mpg at the
   ends, and all turn upward between 178 and 205 horsepower. Portfolio:
   α̂ = 0.576, bootstrap SE 0.0898 (seed 7).
+- **Chapter 3.** Credit: income goes with $6.0 more balance per $1,000 on its
+  own but $7.66 less with limit held fixed; 90 customers (22.5%) have a zero
+  balance and the fitted lines dip below zero; limit and rating are collinear
+  (r = 0.997). Carseats: Price and CompPrice have nearly equal and opposite
+  coefficients, so one price-gap variable fits as well (0.0906 thousand seats per
+  dollar of gap; Good against Bad shelf 4.86 thousand); no Price × ShelveLoc
+  interaction.
 
 ## Departures from the guide
 

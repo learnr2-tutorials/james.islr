@@ -1,0 +1,1179 @@
+---
+title: "Linear Regression"
+subtitle: "Least squares, standard errors and F-tests, dummy variables, interactions, residual and leverage plots, with two simulated datasets: credit card balances and car seat sales."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 3
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 3, "Linear Regression," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how least squares fits a line or a plane, how standard errors, t-statistics, and F-statistics judge one coefficient or a whole model, how dummy variables and interactions enter a linear model, and how residual and leverage plots expose its problems, while fitting models to two of the chapter's datasets: the credit card balances of 400 customers and the car seat sales of 400 stores.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `linear-regression`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Linear Regression"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named linear-regression. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Linear Regression\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Linear regression predicts a number, the response $Y$, from one or more predictors. The book admits it is an old and plain method, but it matters because many of the newer methods in later chapters build on it.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, and broom, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(broom)
+```
+
+###
+
+**broom** turns a fitted model into tibbles: one row per coefficient, or one row of fit statistics for the whole model, which are easy to format, filter, and compare. Base R prints the same numbers as text, and the **[parameters](https://easystats.github.io/parameters/)** package is another way to tabulate them.
+
+## Credit card balances
+
+`Credit` describes 400 credit card customers: their income, credit limit, credit rating, and a few personal traits, along with the average balance on their cards. The chapter uses it to show how predictors that move together can change what a regression says about each one.
+
+### Exercise 1
+
+Add a chunk that prints `Credit` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints Credit as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-1-answer
+#| echo: true
+Credit |>
+  as_tibble()
+```
+
+###
+
+Each row is one customer, and `Balance` is the response we want to predict. With $n = 400$ customers and the other ten columns as predictors, $p = 10$.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Credit`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: credit-card-balances-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Credit. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A simulated data set containing information on 400 customers.
+
+Source:
+
+     Simulated data. Many thanks to Albert Kim for helpful suggestions,
+     and for supplying a draft of the man documentation page on Oct 19,
+     2017.
+```
+
+###
+
+These customers are not real people. The help page's Format section gives `Income` in thousands of dollars and `Balance` in dollars, and `Limit`, with no unit given, is in dollars too.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows the number of customers whose `Balance` is exactly zero, along with the mean, median, and maximum of `Balance`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the number of customers whose Balance is exactly zero, along with the mean, median, and maximum of Balance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-3-answer
+#| echo: true
+Credit |>
+  summarize(
+    zero = sum(Balance == 0),
+    mean = mean(Balance),
+    median = median(Balance),
+    max = max(Balance)
+  )
+```
+
+###
+
+Ninety customers, 22.5% of them, carry no balance at all. A balance can never fall below zero, but a straight line has no floor, so keep an eye on what a linear model predicts for these customers.
+
+### Exercise 4
+
+Replace the code in that chunk so that it makes a scatter plot of `Balance` against `Limit`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credit-card-balances-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of Balance against Limit. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-4-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Balance, from 0 to about 2,000, against Limit, from about 1,000 to 14,000. Above a limit of about 3,000 the points rise in a tight straight band, while below it many points sit flat at a balance of zero."
+Credit |>
+  ggplot(aes(x = Limit, y = Balance)) +
+  geom_point()
+```
+
+###
+
+Above a limit of about \$3,000, balance rises with limit in a nearly straight band. Below it, the zero balances form a flat floor that no straight line can follow.
+
+### Exercise 5
+
+Replace the code in that chunk so that it fits a linear regression of `Balance` on `Limit` and shows its coefficients as a formatted table, with standard errors, p-values, and 95% confidence intervals. Leave out the t-statistics. Round every number to three decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression of Balance on Limit and shows its coefficients as a formatted table, with standard errors, p-values, and 95% confidence intervals. Leave out the t-statistics. Round every number to three decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-5-answer
+#| echo: true
+lm(Balance ~ Limit, data = Credit) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+```
+
+###
+
+Least squares picks the intercept and slope that make the residual sum of squares, $\text{RSS} = \sum_{i=1}^n (y_i - \hat\beta_0 - \hat\beta_1 x_i)^2$, as small as it can be, which gives $\hat\beta_1 = \sum_{i=1}^n (x_i - \bar x)(y_i - \bar y) / \sum_{i=1}^n (x_i - \bar x)^2$ and $\hat\beta_0 = \bar y - \hat\beta_1 \bar x$. Here $\hat\beta_1 = 0.172$, so each extra \$1,000 of credit limit goes with \$172 more balance, while $\hat\beta_0 = -292.790$ is a negative balance no customer can have, a sign that the line does not describe customers with low limits.
+
+### Exercise 6
+
+Below the table, show the model's $R^2$, its residual standard error (`sigma`), its F-statistic, and the number of customers it used. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-6
+#| echo: false
+learnr2::question(
+  "Below the table, show the model's R squared, its residual standard error (sigma), its F-statistic, and the number of customers it used. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-6-answer
+#| echo: true
+fit <- lm(Balance ~ Limit, data = Credit)
+
+tidy(fit, conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+
+glance(fit) |>
+  select(r.squared, sigma, statistic, nobs)
+```
+
+###
+
+The residual standard error, $\text{RSE} = \sqrt{\text{RSS}/(n-2)}$, estimates the standard deviation of the error term $\epsilon$: a typical balance misses the line by about \$234. $R^2 = 1 - \text{RSS}/\text{TSS}$ says that `Limit` accounts for 74.3% of the variation in balance, and in a regression with one predictor it equals the squared correlation between $X$ and $Y$.
+
+### Exercise 7
+
+Change the model so that `Income` takes the place of `Limit`. Keep the table and the statistics below it. Round the table's numbers to one decimal place, and its p-values to three. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-7
+#| echo: false
+learnr2::question(
+  "Change the model so that Income takes the place of Limit. Keep the table and the statistics below it. Round the table's numbers to one decimal place, and its p-values to three. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-7-answer
+#| echo: true
+fit <- lm(Balance ~ Income, data = Credit)
+
+tidy(fit, conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 1, 1, 3, 1, 1))
+
+glance(fit) |>
+  select(r.squared, sigma, statistic, nobs)
+```
+
+###
+
+On its own, each extra \$1,000 of income goes with \$6.0 more balance, and the 95% interval, roughly $\hat\beta_1 \pm 2 \cdot \text{SE}(\hat\beta_1)$, runs from \$4.9 to \$7.2. The p-value tests $H_0: \beta_1 = 0$ with the t-statistic $\hat\beta_1 / \text{SE}(\hat\beta_1)$, and it shows as 0, but income explains only 21.5% of the variation in balance.
+
+### Exercise 8
+
+Change the model so that `Balance` depends on both `Income` and `Limit`. Keep the table and the statistics below it. Round the table's numbers to three decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-8
+#| echo: false
+learnr2::question(
+  "Change the model so that Balance depends on both Income and Limit. Keep the table and the statistics below it. Round the table's numbers to three decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-8-answer
+#| echo: true
+fit <- lm(Balance ~ Income + Limit, data = Credit)
+
+tidy(fit, conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+
+glance(fit) |>
+  select(r.squared, sigma, statistic, nobs)
+```
+
+###
+
+The income coefficient has changed sign, from 6.0 to -7.663. In the multiple regression model $Y = \beta_0 + \beta_1 X_1 + \beta_2 X_2 + \epsilon$, each $\beta_j$ is the average change in $Y$ for a one-unit rise in $X_j$ with the other predictors held fixed, so among customers with the same limit, each extra \$1,000 of income goes with \$7.66 less balance.
+
+### Exercise 9
+
+Replace the code in that chunk so that it shows the correlations among `Income`, `Limit`, and `Rating`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the correlations among Income, Limit, and Rating. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-9-answer
+#| echo: true
+Credit |>
+  select(Income, Limit, Rating) |>
+  cor()
+```
+
+###
+
+Income and limit have a correlation of 0.792, so on its own income stands in for limit and takes credit for limit's strong link to balance. The chapter tells the same story with its advertising data, where newspaper spending looks useful alone only because it travels with radio spending.
+
+### Exercise 10
+
+Fit a regression of `Balance` on `Income`, `Limit`, and `Rating`. Show the same table and statistics as before, with three decimal places in the table. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-10
+#| echo: false
+learnr2::question(
+  "Fit a regression of Balance on Income, Limit, and Rating. Show the same table and statistics as before, with three decimal places in the table. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-10-answer
+#| echo: true
+fit <- lm(Balance ~ Income + Limit + Rating, data = Credit)
+
+tidy(fit, conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+
+glance(fit) |>
+  select(r.squared, sigma, statistic, nobs)
+```
+
+###
+
+`Limit` and `Rating` have a correlation of 0.997, a problem the book calls *collinearity*: the standard error of the limit coefficient grows from 0.006 to 0.045, its p-value rises to 0.059, yet $R^2$ barely moves, from 0.871 to 0.876. The variance inflation factor, $\text{VIF}(\hat\beta_j) = 1/(1 - R^2_{X_j|X_{-j}})$, measures this, and with a correlation of 0.997 it is well over 100, far above the rule of thumb of 5 or 10.
+
+### Exercise 11
+
+Replace the code in that chunk so that it fits two models, one of `Balance` on `Income` and `Limit` and one that also includes `Region`, and compares them with an F-test. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits two models, one of Balance on Income and Limit and one that also includes Region, and compares them with an F-test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-11-answer
+#| echo: true
+anova(
+  lm(Balance ~ Income + Limit, data = Credit),
+  lm(Balance ~ Income + Limit + Region, data = Credit)
+)
+```
+
+###
+
+`Region` has three levels, so it enters the model as $q = 2$ coefficients, and the test of $H_0$ that both are zero uses $F = \frac{(\text{RSS}_0 - \text{RSS})/q}{\text{RSS}/(n - p - 1)}$, where $\text{RSS}_0$ comes from the smaller model. $F = 0.84$ with a p-value of 0.43, so region adds nothing once income and limit are known, and the test gives the same answer whichever region we treat as the baseline.
+
+### Exercise 12
+
+Replace the code in that chunk so that it fits `Balance` on `Income` and `Limit`, and then predicts the balance of two customers with a \$5,000 limit, one earning \$50,000 and one earning \$100,000. Show a 95% confidence interval for each prediction, and then a 95% prediction interval. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits Balance on Income and Limit, and then predicts the balance of two customers with a $5,000 limit, one earning $50,000 and one earning $100,000. Show a 95% confidence interval for each prediction, and then a 95% prediction interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-12-answer
+#| echo: true
+fit <- lm(Balance ~ Income + Limit, data = Credit)
+customers <- tibble(Income = c(50, 100), Limit = 5000)
+
+predict(fit, customers, interval = "confidence")
+predict(fit, customers, interval = "prediction")
+```
+
+###
+
+The confidence interval, \$537 to \$570 for the first customer, covers the *average* balance of everyone with that income and limit, while the prediction interval, \$228 to \$879, covers one customer's balance and so adds the irreducible error $\epsilon$. The second customer's prediction interval starts at -\$158, a balance that cannot exist, because the model knows nothing of the floor at zero.
+
+### Exercise 13
+
+Replace the code in that chunk so that it makes a scatter plot of `Balance` against `Limit`, with partly transparent points colored by income group: \$40,000 or less, \$40,000 to \$80,000, and over \$80,000. Add a straight least squares line for each group. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credit-card-balances-13
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of Balance against Limit, with partly transparent points colored by income group: $40,000 or less, $40,000 to $80,000, and over $80,000. Add a straight least squares line for each group. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Balance against Limit with points and straight lines in three colors for three income groups. The three lines rise at similar slopes, the line for the highest incomes sits lowest and the line for the lowest incomes highest, and the two lower lines dip below zero at their smallest limits."
+Credit |>
+  mutate(
+    income = cut(
+      Income,
+      breaks = c(0, 40, 80, Inf),
+      labels = c("$40,000 or less", "$40,000 to $80,000", "Over $80,000")
+    )
+  ) |>
+  ggplot(aes(x = Limit, y = Balance, color = income)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE)
+```
+
+###
+
+The three lines rise at about the same rate but sit at different heights: at a \$5,000 limit they are roughly \$500 apart from the lowest income group to the highest. The message above the plot says that each line is a straight-line fit of `y ~ x`, which is the regression of balance on limit within one income group.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Show both axes in dollars. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with `#| message: false`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credit-card-balances-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Show both axes in dollars. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with #| message: false. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-balances-14-answer
+#| echo: true
+#| message: false
+#| fig-alt: "Scatterplot of average credit card balance, from $0 to about $2,000, against credit limit, from about $1,000 to $14,000, with a straight line for each of three income groups. At any given limit, the line for incomes over $80,000 is lowest and the line for incomes of $40,000 or less is highest."
+Credit |>
+  mutate(
+    income = cut(
+      Income,
+      breaks = c(0, 40, 80, Inf),
+      labels = c("$40,000 or less", "$40,000 to $80,000", "Over $80,000")
+    )
+  ) |>
+  ggplot(aes(x = Limit, y = Balance, color = income)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE) +
+  scale_x_continuous(labels = scales::label_dollar()) +
+  scale_y_continuous(labels = scales::label_dollar()) +
+  theme_minimal() +
+  labs(
+    title = "Credit Card Balance by Credit Limit and Income",
+    subtitle = "At the same credit limit, customers with higher incomes carry smaller balances",
+    x = "Credit limit",
+    y = "Average balance",
+    color = "Income",
+    caption = "Source: ISLR2 Credit data (simulated)"
+  )
+```
+
+###
+
+Income alone seemed to raise balances, but the plot shows why: richer customers get higher limits, and at any one limit they carry less. The lines for the two lower income groups still run below \$0 at their smallest limits, where the 90 zero balances sit, which is where a straight line fits these data worst.
+
+### Exercise 15
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Plot balance by limit and income
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: credit-card-balances-15
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Plot balance by limit and income In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Plot balance by limit and income
+3fa9b07 Create analysis.qmd
+1d6e5a2 Initial commit
+```
+
+###
+
+With $p$ predictors there are $2^p$ possible models, so the book names three shortcuts for picking predictors: forward selection, which adds the most helpful one at a time, backward selection, which drops the least useful one at a time, and mixed selection, which does both. Chapter 6 treats them, and better methods, in depth.
+
+## Car seat sales
+
+`Carseats` records the sales of child car seats at 400 stores, with each store's price, its competitor's price, its shelf placement, and facts about its neighborhood. The chapter's lab uses it to show how a categorical predictor with three levels enters a linear model.
+
+### Exercise 1
+
+Add a new chunk that prints `Carseats` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Carseats as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-1-answer
+#| echo: true
+Carseats |>
+  as_tibble()
+```
+
+###
+
+Each row is one store, and `Sales` is the response. Three predictors, `ShelveLoc`, `Urban`, and `US`, are *qualitative*: their values are categories, not numbers.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Carseats`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: car-seat-sales-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Carseats. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A simulated data set containing sales of child car seats at 400
+     different stores.
+
+Source:
+
+     Simulated data
+```
+
+###
+
+Like `Credit`, these stores are made up. `Sales` counts thousands of seats, `Price` and `CompPrice` are in dollars, and `ShelveLoc` rates how good a spot in the store the seats get.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows the number of stores and their average `Sales` for each level of `ShelveLoc`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the number of stores and their average Sales for each level of ShelveLoc. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-3-answer
+#| echo: true
+Carseats |>
+  summarize(stores = n(), mean_sales = mean(Sales), .by = ShelveLoc)
+```
+
+###
+
+Stores with a good shelf sell about 10,200 seats on average, against about 5,500 with a bad one. A qualitative predictor with three levels enters a regression as two *dummy variables*, each 1 for one level and 0 otherwise, and the level with no dummy of its own is the *baseline*.
+
+### Exercise 4
+
+Replace the code in that chunk so that it fits a regression of `Sales` on `Price` and `ShelveLoc`, and shows the same kind of coefficient table as in the previous section. Round the table's numbers to four decimal places, and its p-values to three. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a regression of Sales on Price and ShelveLoc, and shows the same kind of coefficient table as in the previous section. Round the table's numbers to four decimal places, and its p-values to three. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-4-answer
+#| echo: true
+lm(Sales ~ Price + ShelveLoc, data = Carseats) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+```
+
+###
+
+R made `Bad` the baseline, since it comes first in alphabetical order, and created `ShelveLocGood` and `ShelveLocMedium`. At the same price, a good shelf sells 4.8958 thousand more seats than a bad one, and a medium shelf 1.8620 thousand more, while each extra dollar of price costs 0.0567 thousand seats, about 57.
+
+### Exercise 5
+
+Change the model so that it also includes an interaction between `Price` and `ShelveLoc`. Keep the table, with three decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-5
+#| echo: false
+learnr2::question(
+  "Change the model so that it also includes an interaction between Price and ShelveLoc. Keep the table, with three decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-5-answer
+#| echo: true
+lm(Sales ~ Price * ShelveLoc, data = Carseats) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+```
+
+###
+
+An interaction term multiplies two predictors, as in $Y = \beta_0 + \beta_1 X_1 + \beta_2 X_2 + \beta_3 X_1 X_2 + \epsilon$, so that the slope of $X_1$ becomes $\beta_1 + \beta_3 X_2$ and can differ from one shelf location to another. Both interaction terms have large p-values, 0.369 and 0.843, and the book's *hierarchical principle* says that a model with an interaction keeps its main effects, `Price` and `ShelveLoc`, whatever their p-values.
+
+### Exercise 6
+
+Replace the code in that chunk so that it compares the model without the interaction to the model with it, using an F-test. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it compares the model without the interaction to the model with it, using an F-test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-6-answer
+#| echo: true
+anova(
+  lm(Sales ~ Price + ShelveLoc, data = Carseats),
+  lm(Sales ~ Price * ShelveLoc, data = Carseats)
+)
+```
+
+###
+
+The two interaction terms together give $F = 0.80$ and a p-value of 0.45, so the data offer no evidence that price matters more at one shelf than another. The model is *additive*: a price cut moves sales by the same amount wherever the seats sit, and the shelf adds a fixed amount on top.
+
+### Exercise 7
+
+Replace the code in that chunk so that it fits a regression of `Sales` on all ten of the other columns. Show the coefficient table, with four decimal places and p-values to three, and below it the same statistics as in the previous section: $R^2$, `sigma`, the F-statistic, and the number of stores. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a regression of Sales on all ten of the other columns. Show the coefficient table, with four decimal places and p-values to three, and below it the same statistics as in the previous section: R squared, sigma, the F-statistic, and the number of stores. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-7-answer
+#| echo: true
+fit <- lm(Sales ~ ., data = Carseats)
+
+tidy(fit, conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+
+glance(fit) |>
+  select(r.squared, sigma, statistic, nobs)
+```
+
+###
+
+The F-statistic, $F = \frac{(\text{TSS} - \text{RSS})/p}{\text{RSS}/(n - p - 1)}$, tests whether every coefficient is zero at once, and at about 243 it is far above the value near 1 we would expect if none mattered. The `Price` coefficient is now -0.0954, almost twice the -0.0567 of the model with only price and shelf, and `CompPrice`, at 0.0928, is almost exactly its opposite.
+
+### Exercise 8
+
+Replace the code in that chunk so that it shows the correlation between `Price` and `CompPrice`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the correlation between Price and CompPrice. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-8-answer
+#| echo: true
+Carseats |>
+  summarize(r = cor(Price, CompPrice))
+```
+
+###
+
+Stores that charge more tend to face competitors who charge more, with a correlation of 0.585, and a higher competitor price raises sales, so leaving `CompPrice` out hid half the harm of a high price. With only these two predictors, the VIF is $1/(1 - 0.585^2) \approx 1.5$, far below 5, so this correlation is not a collinearity problem.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits the regression of `Sales` on all ten other columns again, and plots its residuals against its fitted values, with partly transparent points and a smooth curve. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: car-seat-sales-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the regression of Sales on all ten other columns again, and plots its residuals against its fitted values, with partly transparent points and a smooth curve. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-9-answer
+#| echo: true
+#| fig-alt: "Scatterplot of residuals, from about -3 to 3.5, against fitted values, from about 0 to 16, with a smooth blue curve. The points form an even band around zero with no curve or funnel, and the smooth curve stays close to zero."
+lm(Sales ~ ., data = Carseats) |>
+  augment() |>
+  ggplot(aes(x = .fitted, y = .resid)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth()
+```
+
+###
+
+A *residual plot* is the book's first check of a fitted model: a U-shape would mean the true relationship is not linear, and a funnel that widens with the fitted values would mean the error variance is not constant, which the book calls *heteroscedasticity*. Here the band is even and the curve, a `loess` smoother as the message says, stays near zero, which fits data that were simulated from a linear rule.
+
+### Exercise 10
+
+Change the plot so that it shows each store's studentized residual against its leverage, with dashed horizontal lines at -3 and 3. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: car-seat-sales-10
+#| echo: false
+learnr2::question(
+  "Change the plot so that it shows each store's studentized residual against its leverage, with dashed horizontal lines at -3 and 3. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-10-answer
+#| echo: true
+#| fig-alt: "Scatterplot of studentized residuals, on the y-axis, against leverage, from about 0.01 to 0.08, on the x-axis, with dashed lines at -3 and 3. Almost every point lies between -3 and 3 with leverage below 0.06, and one point sits just above 3."
+lm(Sales ~ ., data = Carseats) |>
+  augment() |>
+  ggplot(aes(x = .hat, y = .std.resid)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = c(-3, 3), linetype = "dashed")
+```
+
+###
+
+A studentized residual is a residual divided by its estimated standard error, and only one store, at about 3.4, passes the book's line of 3 for a possible *outlier*. Leverage measures how unusual a store's predictors are, and it averages $(p + 1)/n = 12/400 = 0.03$ here, so the largest, about 0.08, is high but no store is both an outlier and a high-leverage point.
+
+### Exercise 11
+
+Replace the code in that chunk so that it adds a column, `gap`, holding the competitor's price minus the store's price, and fits a regression of `Sales` on `gap` and `ShelveLoc`. Show the coefficient table, with four decimal places and p-values to three, and the statistics below it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it adds a column, gap, holding the competitor's price minus the store's price, and fits a regression of Sales on gap and ShelveLoc. Show the coefficient table, with four decimal places and p-values to three, and the statistics below it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-11-answer
+#| echo: true
+fit <- Carseats |>
+  mutate(gap = CompPrice - Price) |>
+  lm(Sales ~ gap + ShelveLoc, data = _)
+
+tidy(fit, conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+
+glance(fit) |>
+  select(r.squared, sigma, statistic, nobs)
+```
+
+###
+
+Each extra dollar by which a store undercuts its competitor goes with 0.0906 thousand more seats, about 91. With the gap in place of price, $R^2$ rises from 0.543 for price and shelf to 0.699.
+
+### Exercise 12
+
+Replace the code in that chunk so that it compares two models with an F-test: `Sales` on `gap` and `ShelveLoc`, and `Sales` on `Price`, `CompPrice`, and `ShelveLoc`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: car-seat-sales-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it compares two models with an F-test: Sales on gap and ShelveLoc, and Sales on Price, CompPrice, and ShelveLoc. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-12-answer
+#| echo: true
+carseats <- Carseats |>
+  mutate(gap = CompPrice - Price)
+
+anova(
+  lm(Sales ~ gap + ShelveLoc, data = carseats),
+  lm(Sales ~ Price + CompPrice + ShelveLoc, data = carseats)
+)
+```
+
+###
+
+The gap model is the larger model with one constraint, that the two price coefficients are equal and opposite, so $q = 1$. $F = 0.03$ with a p-value of 0.86, so giving the two prices separate coefficients buys nothing: what drives sales is how far a store's price sits below its competitor's.
+
+### Exercise 13
+
+Replace the code in that chunk so that it makes a scatter plot of `Sales` against `gap`, with partly transparent points colored by `ShelveLoc` and a straight least squares line for each shelf location. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: car-seat-sales-13
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of Sales against gap, with partly transparent points colored by ShelveLoc and a straight least squares line for each shelf location. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of Sales against gap, from about -46 to 57, with points and straight lines in three colors for the Bad, Good, and Medium shelf locations. The three lines rise at similar slopes, with Good highest, Medium in the middle, and Bad lowest."
+Carseats |>
+  mutate(gap = CompPrice - Price) |>
+  ggplot(aes(x = gap, y = Sales, color = ShelveLoc)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE)
+```
+
+###
+
+The three lines are close to parallel, as the F-test for the interaction said they would be, and they are stacked in shelf order. The legend lists the levels alphabetically, which puts Good between Bad and Medium, so ordering them from Bad to Good will read better.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Order the shelf locations from Bad to Good. Show the gap in dollars and sales as numbers of seats, so that 10 reads 10,000. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with `#| message: false`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: car-seat-sales-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Order the shelf locations from Bad to Good. Show the gap in dollars and sales as numbers of seats, so that 10 reads 10,000. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Keep the message out of the rendered page with #| message: false. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: car-seat-sales-14-answer
+#| echo: true
+#| message: false
+#| fig-alt: "Scatterplot of seats sold, from 0 to about 16,000, against the competitor's price minus the store's price, from about -$46 to $57, with a straight line for each of the Bad, Medium, and Good shelf locations. The three lines rise in parallel, and the Good line sits about 4,900 seats above the Bad line."
+Carseats |>
+  mutate(
+    gap = CompPrice - Price,
+    ShelveLoc = fct_relevel(ShelveLoc, "Bad", "Medium", "Good")
+  ) |>
+  ggplot(aes(x = gap, y = Sales, color = ShelveLoc)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE) +
+  scale_x_continuous(labels = scales::label_dollar()) +
+  scale_y_continuous(labels = scales::label_comma(scale = 1000)) +
+  theme_minimal() +
+  labs(
+    title = "Car Seat Sales by Price Gap and Shelf Location",
+    subtitle = "Each $10 a store undercuts its competitor adds about 900 seats,\nand a good shelf adds about 4,900",
+    x = "Competitor's price minus the store's price",
+    y = "Seats sold",
+    color = "Shelf location",
+    caption = "Source: ISLR2 Carseats data (simulated)"
+  )
+```
+
+###
+
+A straight line suits these data because they were simulated from one, and the book shows that a parametric method such as linear regression beats a flexible one such as *K-nearest neighbors* when its assumed form is close to the truth. KNN also suffers from the *curse of dimensionality*: with ten predictors, a store's nearest neighbors are not very near, so its averages get worse as $p$ grows.
+
+## Summary
+
+This tutorial covered Chapter 3, "Linear Regression," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how least squares fits a line or a plane, how standard errors, t-statistics, and F-statistics judge one coefficient or a whole model, how dummy variables and interactions enter a linear model, and how residual and leverage plots expose its problems, while fitting models to two of the chapter's datasets: the credit card balances of 400 customers and the car seat sales of 400 stores.
+
+For the matrix algebra behind multiple regression, which this book leaves out, read Chapter 3 of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which its authors offer free. For turning fitted models into tables, read the documentation of **broom**.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/linear-regression/blob/main/analysis.qmd
+```
+
+###
+
+The book lists six problems to check for after fitting a linear model: non-linearity, correlated errors, error variance that is not constant, outliers, high-leverage points, and collinearity. You met four of them here, the floor at zero in `Credit`, collinearity between limit and rating, and the outlier and leverage checks in `Carseats`.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/linear-regression/
+```
+
+###
+
+Correlated errors, the one problem neither dataset could show, are common in data collected over time, where a positive error one day makes a positive error the next more likely. Ignoring them makes standard errors too small, and so confidence intervals too narrow and p-values too low.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "linear-regression")
+```
