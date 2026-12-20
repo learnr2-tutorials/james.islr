@@ -1,0 +1,1199 @@
+---
+title: "Resampling Methods"
+subtitle: "Estimating test error with the validation set approach, leave-one-out and k-fold cross-validation, and measuring uncertainty with the bootstrap."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 5
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(boot)
+library(broom)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 5, "Resampling Methods," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how to estimate a model's error on new data with a validation set, with leave-one-out cross-validation, and with k-fold cross-validation, and how the bootstrap measures the uncertainty of an estimate, using the gas mileage of 392 cars and 100 simulated returns on two assets.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `resampling-methods`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Resampling Methods"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named resampling-methods. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Resampling Methods\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+A resampling method fits the same model many times, each time to a different part of one dataset, and learns from how the results change. The chapter puts it to two uses: *model assessment*, judging how well a model will predict data it has not seen, and *model selection*, choosing how flexible a model should be.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, **[boot](https://cran.r-project.org/package=boot)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, boot, and broom, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(boot)
+library(broom)
+```
+
+###
+
+**boot** comes with every installation of R, as the companion to Davison and Hinkley's *Bootstrap Methods and Their Application* (1997), and **broom** turns fitted models into tibbles. The tidymodels package **[rsample](https://rsample.tidymodels.org/)** does the same resampling jobs another way, storing validation splits, folds, and bootstrap samples as rows of a tibble.
+
+## Cross-validation
+
+`Auto` holds the gas mileage and engine details of 392 cars. Chapter 3 found that mileage falls along a curve as horsepower rises, and this topic asks how curved the model should be, by judging each polynomial on cars it was not fit to.
+
+### Exercise 1
+
+Add a chunk that prints `Auto` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints Auto as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-1-answer
+#| echo: true
+Auto |>
+  as_tibble()
+```
+
+###
+
+Each row is one car model, so here $n = 392$. Every model in this topic predicts the response `mpg`, the book's $y_i$, from powers of one input, `horsepower`, the book's $x_i$.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Auto`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: cross-validation-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Auto. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Gas mileage, horsepower, and other information for 392 vehicles.
+
+Source:
+
+     This dataset was taken from the StatLib library which is
+     maintained at Carnegie Mellon University. The dataset was used in
+     the 1983 American Statistical Association Exposition. The original
+     dataset has 397 observations, of which 5 have missing values for
+     the variable "horsepower". These rows are removed here. The
+     original dataset is avaliable as a CSV file in the 'docs'
+     directory, as well as at <https://www.statlearning.com>.
+```
+
+###
+
+Dropping the five cars with no horsepower means every row here has one, so no model in this topic has to handle a missing value. The page leaves out that `year` is the model year, from 70 (1970) to 82 (1982), and that `origin` is a code, not a quantity: 1 for American, 2 for European, and 3 for Japanese cars.
+
+### Exercise 3
+
+Replace the code in that chunk so that it makes a scatter plot of `mpg` against `horsepower`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: cross-validation-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of mpg against horsepower. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-3-answer
+#| echo: true
+#| fig-alt: "Scatterplot of mpg, on the y-axis, against horsepower, on the x-axis, for 392 cars. Mileage falls steeply from about 30 to 45 mpg below 75 horsepower to about 20 mpg near 125, then levels off at 10 to 15 mpg above 175."
+Auto |>
+  ggplot(aes(x = horsepower, y = mpg)) +
+  geom_point()
+```
+
+###
+
+Mileage falls quickly as horsepower climbs to about 125, then much more slowly, a bend that no straight line can follow. Adding a squared term to the regression follows the bend, and the question here is whether cubes and higher powers follow it better.
+
+### Exercise 4
+
+Set the seed to 1. Replace the code in that chunk so that it adds a column marking a random 196 of the 392 cars as the training set, leaving the other 196 as the validation set, and counts the cars in each set. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-4
+#| echo: false
+learnr2::question(
+  "Set the seed to 1. Replace the code in that chunk so that it adds a column marking a random 196 of the 392 cars as the training set, leaving the other 196 as the validation set, and counts the cars in each set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-4-answer
+#| echo: true
+set.seed(1)
+Auto |>
+  mutate(training = row_number() %in% sample(n(), 196)) |>
+  count(training)
+```
+
+###
+
+This is the *validation set approach*: fit the model to the training cars alone, then predict the validation cars, which stand in for new cars the model has never seen. The seed makes the random split repeatable, so your 196 training cars are the same as ours.
+
+### Exercise 5
+
+Keep the seed and the split. Replace the code in that chunk so that it fits a linear regression of `mpg` on `horsepower` to the training cars only, then shows the mean squared error of its predictions for the validation cars. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-5
+#| echo: false
+learnr2::question(
+  "Keep the seed and the split. Replace the code in that chunk so that it fits a linear regression of mpg on horsepower to the training cars only, then shows the mean squared error of its predictions for the validation cars. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-5-answer
+#| echo: true
+set.seed(1)
+auto_split <- Auto |>
+  mutate(training = row_number() %in% sample(n(), 196))
+
+lm(mpg ~ horsepower, data = filter(auto_split, training)) |>
+  augment(newdata = filter(auto_split, !training)) |>
+  summarize(mse = mean(.resid^2))
+```
+
+###
+
+The mean squared error is $\frac{1}{n}\sum_{i=1}^{n}(y_i - \hat{y}_i)^2$, taken here over the 196 validation cars only, because error on the training cars would flatter the model. Its value, 23.3, is in squared miles per gallon, and its square root, 4.8, says a typical prediction misses by almost 5 mpg.
+
+### Exercise 6
+
+Change the code so that it shows the validation mean squared error, on the same split, for polynomials in `horsepower` of every degree from 1 to 10. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-6
+#| echo: false
+learnr2::question(
+  "Change the code so that it shows the validation mean squared error, on the same split, for polynomials in horsepower of every degree from 1 to 10. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-6-answer
+#| echo: true
+set.seed(1)
+auto_split <- Auto |>
+  mutate(training = row_number() %in% sample(n(), 196))
+
+tibble(degree = 1:10) |>
+  mutate(mse = map_dbl(degree, \(d) {
+    lm(mpg ~ poly(horsepower, d), data = filter(auto_split, training)) |>
+      augment(newdata = filter(auto_split, !training)) |>
+      summarize(mse = mean(.resid^2)) |>
+      pull(mse)
+  }))
+```
+
+###
+
+The squared term cuts the error from 23.3 to 18.7, the cubic, at 18.8, adds nothing, and degree 10 climbs back to 22.9. Our code builds *orthogonal polynomials*, which give the same fitted values as plain powers of `horsepower` but keep the ten columns from being almost copies of one another.
+
+### Exercise 7
+
+Repeat the whole calculation for ten different random splits, made with the seeds 1 to 10, using one split for every degree within a seed. Show, for each split, the degree with the smallest validation error and that error. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-7
+#| echo: false
+learnr2::question(
+  "Repeat the whole calculation for ten different random splits, made with the seeds 1 to 10, using one split for every degree within a seed. Show, for each split, the degree with the smallest validation error and that error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-7-answer
+#| echo: true
+expand_grid(seed = 1:10, degree = 1:10) |>
+  mutate(mse = map2_dbl(seed, degree, \(s, d) {
+    set.seed(s)
+    auto_split <- Auto |>
+      mutate(training = row_number() %in% sample(n(), 196))
+    lm(mpg ~ poly(horsepower, d), data = filter(auto_split, training)) |>
+      augment(newdata = filter(auto_split, !training)) |>
+      summarize(mse = mean(.resid^2)) |>
+      pull(mse)
+  })) |>
+  slice_min(mse, by = seed)
+```
+
+###
+
+Ten splits name five different winners, degree 7 five times, and the winning error itself runs from 16.5 to 21.1. That is the first weakness of the validation set approach: its answer depends on which cars happen to land in which half.
+
+### Exercise 8
+
+Replace the code in that chunk so that it estimates the test error of the linear model with leave-one-out cross-validation, using all 392 cars. Fit the model with `glm()`, which does linear regression when given no family, and show the two numbers that **boot**'s cross-validation function returns. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it estimates the test error of the linear model with leave-one-out cross-validation, using all 392 cars. Fit the model with glm(), which does linear regression when given no family, and show the two numbers that boot's cross-validation function returns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-8-answer
+#| echo: true
+cv.glm(Auto, glm(mpg ~ horsepower, data = Auto))$delta
+```
+
+###
+
+*Leave-one-out cross-validation*, or LOOCV, holds out one car, fits the model to the other 391, predicts the one, and repeats for each of the 392 cars, so that $\text{CV}_{(n)} = \frac{1}{n}\sum_{i=1}^{n}\text{MSE}_i$. Every fit uses all but one car, not half of them, and there is no random split, so the estimate is 24.23 every time you run it (the second number is a slightly adjusted version).
+
+### Exercise 9
+
+Replace the code in that chunk so that it computes the LOOCV error for every degree from 1 to 10 without any refitting: fit each polynomial once, to all 392 cars, then average the squared residuals after dividing each residual by one minus that car's leverage. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it computes the LOOCV error for every degree from 1 to 10 without any refitting: fit each polynomial once, to all 392 cars, then average the squared residuals after dividing each residual by one minus that car's leverage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-9-answer
+#| echo: true
+tibble(degree = 1:10) |>
+  mutate(loocv = map_dbl(degree, \(d) {
+    lm(mpg ~ poly(horsepower, d), data = Auto) |>
+      augment() |>
+      summarize(loocv = mean((.resid / (1 - .hat))^2)) |>
+      pull(loocv)
+  }))
+```
+
+###
+
+$$\text{CV}_{(n)} = \frac{1}{n}\sum_{i=1}^{n}\left(\frac{y_i - \hat{y}_i}{1 - h_i}\right)^2$$
+
+For least squares, this shortcut, with $h_i$ the leverage of car $i$, gives exactly the 24.2 that 392 refits gave for the line, from one fit instead of 392. It puts the lowest error at degree 7 (18.8), just below the quadratic's 19.2.
+
+### Exercise 10
+
+Set the seed to 17. Replace the code in that chunk so that it estimates the test error of every degree from 1 to 10 with 10-fold cross-validation, using **boot**'s cross-validation function. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-10
+#| echo: false
+learnr2::question(
+  "Set the seed to 17. Replace the code in that chunk so that it estimates the test error of every degree from 1 to 10 with 10-fold cross-validation, using boot's cross-validation function. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-10-answer
+#| echo: true
+set.seed(17)
+tibble(degree = 1:10) |>
+  mutate(cv = map_dbl(degree, \(d) {
+    cv.glm(Auto, glm(mpg ~ poly(horsepower, d), data = Auto), K = 10)$delta[1]
+  }))
+```
+
+###
+
+*k-fold cross-validation* splits the cars at random into $k$ groups, or folds, holds out each fold in turn, and averages the $k$ errors: $\text{CV}_{(k)} = \frac{1}{k}\sum_{i=1}^{k}\text{MSE}_i$. LOOCV is the special case $k = n$, and with $k = 10$ each degree takes 10 fits instead of 392, yet the results, 24.3 for the line and 19.3 for the quadratic, are close to LOOCV's.
+
+### Exercise 11
+
+Repeat the 10-fold calculation ten times, with the seeds 1 to 10, using the same folds for every degree within a seed. Show, for each run, the degree with the smallest error and that error. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: cross-validation-11
+#| echo: false
+learnr2::question(
+  "Repeat the 10-fold calculation ten times, with the seeds 1 to 10, using the same folds for every degree within a seed. Show, for each run, the degree with the smallest error and that error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-11-answer
+#| echo: true
+expand_grid(seed = 1:10, degree = 1:10) |>
+  mutate(cv = map2_dbl(seed, degree, \(s, d) {
+    set.seed(s)
+    cv.glm(Auto, glm(mpg ~ poly(horsepower, d), data = Auto), K = 10)$delta[1]
+  })) |>
+  slice_min(cv, by = seed)
+```
+
+###
+
+All ten runs pick degree 7, with errors from 18.6 to 19.0, while the validation set's ten winners spread from 16.5 to 21.1. Each 10-fold estimate predicts every one of the 392 cars once, from fits to about 353 of them, so a new random split changes little.
+
+### Exercise 12
+
+Replace the code in that chunk so that it computes both estimates for every seed from 1 to 10 and every degree from 1 to 10: the validation set error from Exercise 7 and the 10-fold error from Exercise 11. Plot the error against the degree, with one line for each seed and one panel for each method. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: cross-validation-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it computes both estimates for every seed from 1 to 10 and every degree from 1 to 10: the validation set error from Exercise 7 and the 10-fold error from Exercise 11. Plot the error against the degree, with one line for each seed and one panel for each method. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-12-answer
+#| echo: true
+#| fig-alt: "Line chart of estimated test error, on the y-axis, against polynomial degree from 1 to 10, with ten lines in each of two panels, Validation set on the left and 10-fold CV on the right. Every line drops sharply from degree 1 to degree 2, but the validation set lines are spread over several units at every degree, while the 10-fold lines lie almost on top of one another."
+expand_grid(seed = 1:10, degree = 1:10) |>
+  mutate(
+    `Validation set` = map2_dbl(seed, degree, \(s, d) {
+      set.seed(s)
+      auto_split <- Auto |>
+        mutate(training = row_number() %in% sample(n(), 196))
+      lm(mpg ~ poly(horsepower, d), data = filter(auto_split, training)) |>
+        augment(newdata = filter(auto_split, !training)) |>
+        summarize(mse = mean(.resid^2)) |>
+        pull(mse)
+    }),
+    `10-fold CV` = map2_dbl(seed, degree, \(s, d) {
+      set.seed(s)
+      cv.glm(Auto, glm(mpg ~ poly(horsepower, d), data = Auto), K = 10)$delta[1]
+    })
+  ) |>
+  pivot_longer(-c(seed, degree), names_to = "method", values_to = "mse") |>
+  mutate(method = fct_inorder(method)) |>
+  ggplot(aes(x = degree, y = mse, group = seed)) +
+  geom_line() +
+  facet_wrap(~ method)
+```
+
+###
+
+At degree 2, the ten validation set curves run from 16.8 to 22.1, while the ten 10-fold curves stay between 19.1 and 19.4. The chapter prefers $k = 5$ or $k = 10$ even to LOOCV: LOOCV's 392 fits share almost all their cars, so their errors rise and fall together, and an average of such closely tied errors varies more from one dataset to the next.
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Mark every degree from 1 to 10 on the x-axis, and make the lines partly transparent. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: cross-validation-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Mark every degree from 1 to 10 on the x-axis, and make the lines partly transparent. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: cross-validation-13-answer
+#| echo: true
+#| fig-alt: "Line chart of estimated test mean squared error against the degree of a polynomial in horsepower, from 1 to 10, with ten random splits in each of two panels. The ten validation set curves disagree by several units at every degree, while the ten 10-fold cross-validation curves nearly coincide, all dropping from about 24 at degree 1 to about 19 at degree 2 and staying near 19 after that."
+expand_grid(seed = 1:10, degree = 1:10) |>
+  mutate(
+    `Validation set` = map2_dbl(seed, degree, \(s, d) {
+      set.seed(s)
+      auto_split <- Auto |>
+        mutate(training = row_number() %in% sample(n(), 196))
+      lm(mpg ~ poly(horsepower, d), data = filter(auto_split, training)) |>
+        augment(newdata = filter(auto_split, !training)) |>
+        summarize(mse = mean(.resid^2)) |>
+        pull(mse)
+    }),
+    `10-fold CV` = map2_dbl(seed, degree, \(s, d) {
+      set.seed(s)
+      cv.glm(Auto, glm(mpg ~ poly(horsepower, d), data = Auto), K = 10)$delta[1]
+    })
+  ) |>
+  pivot_longer(-c(seed, degree), names_to = "method", values_to = "mse") |>
+  mutate(method = fct_inorder(method)) |>
+  ggplot(aes(x = degree, y = mse, group = seed)) +
+  geom_line(alpha = 0.5) +
+  facet_wrap(~ method) +
+  scale_x_continuous(breaks = 1:10) +
+  theme_minimal() +
+  labs(
+    title = "Estimated Test Error by Polynomial Degree, Ten Random Splits",
+    subtitle = "Validation set estimates swing by several units from split to split, while\n10-fold estimates barely move, and both show a quadratic beats a line",
+    x = "Degree of polynomial in horsepower",
+    y = "Estimated test MSE",
+    caption = "Source: ISLR2 Auto data, 392 cars, model years 1970-1982"
+  )
+```
+
+###
+
+Degree 7 wins every 10-fold run, but its error is only 0.2 to 0.6 below the quadratic's, which shrinks a typical miss by less than a tenth of a mile per gallon. When two models predict this nearly alike, the simpler one is usually the better choice, and Chapter 6 turns that judgment into a rule.
+
+### Exercise 14
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Compare validation set and cross-validation errors
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: cross-validation-14
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Compare validation set and cross-validation errors In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+a41c7e2 (HEAD -> main, origin/main) Compare validation set and cross-validation errors
+9d03b5f Create analysis.qmd
+2c18e6a Initial commit
+```
+
+###
+
+Cross-validation works the same way when the output is a category: in place of each squared error it counts a mistake, so that $\text{CV}_{(n)} = \frac{1}{n}\sum_{i=1}^{n}\text{Err}_i$, with $\text{Err}_i = I(y_i \neq \hat{y}_i)$. The result is the share of held-out observations the classifier gets wrong.
+
+## The bootstrap
+
+The bootstrap estimates how much a statistic would vary from one sample to the next using only the sample we have, by drawing new samples from it with replacement. The chapter's first example is an investor deciding how to split money between two assets so that the combined return is as steady as possible.
+
+### Exercise 1
+
+Add a new chunk that prints `Portfolio` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Portfolio as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-1-answer
+#| echo: true
+Portfolio |>
+  as_tibble()
+```
+
+###
+
+Each of the 100 rows holds the returns on two assets, `X` and `Y`, over one period. The numbers are simulated, which lets the chapter compare the bootstrap with the answer it should give.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Portfolio`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: the-bootstrap-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Portfolio. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A simple simulated data set containing 100 returns for each of two
+     assets, X and Y. The data is used to estimate the optimal fraction
+     to invest in each asset to minimize investment risk of the
+     combined portfolio. One can then use the Bootstrap to estimate the
+     standard error of this estimate.
+
+Source:
+
+     Simulated data
+```
+
+###
+
+The page gives no units and no dates, because no market produced these returns. For the investor, what matters is not the average return but the risk, measured by how much the returns vary and how they vary together.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows the variance of `X`, the variance of `Y`, and their covariance. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the variance of X, the variance of Y, and their covariance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-3-answer
+#| echo: true
+Portfolio |>
+  summarize(var_x = var(X), var_y = var(Y), cov_xy = cov(X, Y))
+```
+
+###
+
+Put a fraction $\alpha$ of the money in X and the rest in Y, and the risk is $\text{Var}(\alpha X + (1 - \alpha)Y)$, which is smallest at
+$$\alpha = \frac{\sigma_Y^2 - \sigma_{XY}}{\sigma_X^2 + \sigma_Y^2 - 2\sigma_{XY}}.$$
+Here Y is the riskier asset, with a variance of 1.31 against 1.13 for X, so the best split should favor X.
+
+### Exercise 4
+
+Change the code so that it also computes the fraction $\alpha$ to invest in `X`, from the variances and covariance, using the formula in the last knowledge drop. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-4
+#| echo: false
+learnr2::question(
+  "Change the code so that it also computes the fraction alpha to invest in X, from the variances and covariance, using the formula in the last knowledge drop. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-4-answer
+#| echo: true
+Portfolio |>
+  summarize(var_x = var(X), var_y = var(Y), cov_xy = cov(X, Y)) |>
+  mutate(alpha = (var_y - cov_xy) / (var_x + var_y - 2 * cov_xy))
+```
+
+###
+
+Plugging the sample values into the formula gives $\hat{\alpha} = 0.576$: put 57.6% of the money in X and 42.4% in Y. A different 100 periods would give a different $\hat{\alpha}$, and the standard error $\text{SE}(\hat{\alpha})$ measures how different.
+
+### Exercise 5
+
+Set the seed to 7. Replace the code in that chunk so that it draws one bootstrap sample, 100 rows taken from `Portfolio` at random with replacement, and computes $\alpha$ for that sample. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-5
+#| echo: false
+learnr2::question(
+  "Set the seed to 7. Replace the code in that chunk so that it draws one bootstrap sample, 100 rows taken from Portfolio at random with replacement, and computes alpha for that sample. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-5-answer
+#| echo: true
+set.seed(7)
+Portfolio |>
+  slice_sample(prop = 1, replace = TRUE) |>
+  summarize(alpha = (var(Y) - cov(X, Y)) / (var(X) + var(Y) - 2 * cov(X, Y)))
+```
+
+###
+
+The book calls a resampled dataset like this one $Z^{*1}$ and its estimate $\hat{\alpha}^{*1}$, which here is 0.539, 0.037 below the 0.576 from the original rows. Each row is drawn whole, so a period's `X` and `Y` always stay together.
+
+### Exercise 6
+
+Keep the seed. Replace the code in that chunk so that it numbers the rows of `Portfolio`, draws the same bootstrap sample, and counts how many different original rows it contains. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-6
+#| echo: false
+learnr2::question(
+  "Keep the seed. Replace the code in that chunk so that it numbers the rows of Portfolio, draws the same bootstrap sample, and counts how many different original rows it contains. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-6-answer
+#| echo: true
+set.seed(7)
+Portfolio |>
+  mutate(row = row_number()) |>
+  slice_sample(prop = 1, replace = TRUE) |>
+  summarize(distinct_rows = n_distinct(row))
+```
+
+###
+
+Only 65 of the 100 rows appear, and repeats of the others fill the remaining places. A given row lands in a bootstrap sample with probability $1 - (1 - 1/n)^n$, which is 0.634 for $n = 100$, so about a third of the data sits out each draw.
+
+### Exercise 7
+
+Set the seed to 7. Replace the code in that chunk so that it uses **boot** to draw 1,000 bootstrap samples of `Portfolio`, compute $\alpha$ for each, and print the result. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-7
+#| echo: false
+learnr2::question(
+  "Set the seed to 7. Replace the code in that chunk so that it uses boot to draw 1,000 bootstrap samples of Portfolio, compute alpha for each, and print the result. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-7-answer
+#| echo: true
+alpha_hat <- function(data, index) {
+  data |>
+    slice(index) |>
+    summarize(alpha = (var(Y) - cov(X, Y)) / (var(X) + var(Y) - 2 * cov(X, Y))) |>
+    pull(alpha)
+}
+
+set.seed(7)
+boot(Portfolio, alpha_hat, R = 1000)
+```
+
+###
+
+$$\text{SE}_B(\hat{\alpha}) = \sqrt{\frac{1}{B - 1}\sum_{r=1}^{B}\left(\hat{\alpha}^{*r} - \frac{1}{B}\sum_{r'=1}^{B}\hat{\alpha}^{*r'}\right)^2}$$
+
+With $B = 1{,}000$, this standard deviation of the bootstrap estimates is the `std. error` column, 0.0898. The `bias` column, 0.001, is how far their average sits from the original 0.5758.
+
+### Exercise 8
+
+Keep the seed and the 1,000 bootstrap samples. Replace the printed result with a histogram of the 1,000 bootstrap estimates of $\alpha$, with a vertical line at the estimate from the original data. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-bootstrap-8
+#| echo: false
+learnr2::question(
+  "Keep the seed and the 1,000 bootstrap samples. Replace the printed result with a histogram of the 1,000 bootstrap estimates of alpha, with a vertical line at the estimate from the original data. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-8-answer
+#| echo: true
+#| fig-alt: "Histogram of 1,000 bootstrap estimates of alpha, on the x-axis, from about 0.3 to 0.9, with a vertical line at the original estimate near 0.58. The bars form a single hump centered close to the line, with most estimates between about 0.4 and 0.8."
+alpha_hat <- function(data, index) {
+  data |>
+    slice(index) |>
+    summarize(alpha = (var(Y) - cov(X, Y)) / (var(X) + var(Y) - 2 * cov(X, Y))) |>
+    pull(alpha)
+}
+
+set.seed(7)
+tibble(alpha = boot(Portfolio, alpha_hat, R = 1000)$t[, 1]) |>
+  ggplot(aes(x = alpha)) +
+  geom_histogram(bins = 30) +
+  geom_vline(xintercept = alpha_hat(Portfolio, 1:100))
+```
+
+###
+
+The estimates form one hump around the original 0.576, with most between about 0.4 and 0.8. In the chapter, 1,000 fresh datasets simulated from a model whose true $\alpha$ is 0.6 gave a standard error of 0.083, close to the 0.0898 that resampling a single dataset gives here.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits a linear regression of `mpg` on `horsepower` to all of `Auto` and shows its coefficients in a table with their standard errors, p-values, and confidence intervals, rounded to four decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression of mpg on horsepower to all of Auto and shows its coefficients in a table with their standard errors, p-values, and confidence intervals, rounded to four decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-9-answer
+#| echo: true
+lm(mpg ~ horsepower, data = Auto) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3, 4, 4))
+```
+
+###
+
+These standard errors come from the Chapter 3 formulas, which treat each car's horsepower as fixed and assume every error has the same variance $\sigma^2$, estimated from the residuals of this straight line. The scatter plot from the first topic casts doubt on that model: the relationship bends, and mileage varies more among low-horsepower cars.
+
+### Exercise 10
+
+Set the seed to 1. Replace the code in that chunk so that it uses **boot** to draw 1,000 bootstrap samples of `Auto`, fit the same linear regression to each, and print the result for the intercept and the slope. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-10
+#| echo: false
+learnr2::question(
+  "Set the seed to 1. Replace the code in that chunk so that it uses boot to draw 1,000 bootstrap samples of Auto, fit the same linear regression to each, and print the result for the intercept and the slope. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-10-answer
+#| echo: true
+set.seed(1)
+boot(
+  Auto,
+  \(data, index) coef(lm(mpg ~ horsepower, data = data, subset = index)),
+  R = 1000
+)
+```
+
+###
+
+The bootstrap gives 0.844 for the intercept and 0.0074 for the slope, each about a sixth larger than the formulas' 0.7175 and 0.0064. The bootstrap makes none of the formulas' assumptions, so, as the chapter argues, its larger values are the more believable ones here.
+
+### Exercise 11
+
+Keep the seed. Change the code so that it bootstraps the quadratic model, which predicts `mpg` from `horsepower` and its square, and shows a table with each coefficient's estimate, its standard error from the formulas, and its bootstrap standard error. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-11
+#| echo: false
+learnr2::question(
+  "Keep the seed. Change the code so that it bootstraps the quadratic model, which predicts mpg from horsepower and its square, and shows a table with each coefficient's estimate, its standard error from the formulas, and its bootstrap standard error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-11-answer
+#| echo: true
+set.seed(1)
+quadratic_boot <- boot(
+  Auto,
+  \(data, index) {
+    coef(lm(mpg ~ horsepower + I(horsepower^2), data = data, subset = index))
+  },
+  R = 1000
+)
+
+lm(mpg ~ horsepower + I(horsepower^2), data = Auto) |>
+  tidy() |>
+  mutate(boot_se = apply(quadratic_boot$t, 2, sd)) |>
+  select(term, estimate, std.error, boot_se)
+```
+
+###
+
+For the two horsepower terms, the bootstrap and the formulas now agree within 5%, although the intercept's still differ by 13% (2.03 against 1.80). A model that follows the curve leaves residuals closer to what the formulas assume.
+
+### Exercise 12
+
+Set the seed to 1. Replace the code in that chunk so that it draws 100 bootstrap samples of `Auto`, fits the quadratic model to each, and shows, at 50, 100, 150, 200, and 230 horsepower, the lowest and the highest of the 100 predicted values of `mpg`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-bootstrap-12
+#| echo: false
+learnr2::question(
+  "Set the seed to 1. Replace the code in that chunk so that it draws 100 bootstrap samples of Auto, fits the quadratic model to each, and shows, at 50, 100, 150, 200, and 230 horsepower, the lowest and the highest of the 100 predicted values of mpg. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-12-answer
+#| echo: true
+set.seed(1)
+tibble(sample = 1:100) |>
+  mutate(fit = map(sample, \(i) {
+    lm(mpg ~ horsepower + I(horsepower^2),
+       data = slice_sample(Auto, prop = 1, replace = TRUE)) |>
+      augment(newdata = tibble(horsepower = c(50, 100, 150, 200, 230)))
+  })) |>
+  unnest(fit) |>
+  summarize(lowest = min(.fitted), highest = max(.fitted), .by = horsepower)
+```
+
+###
+
+At 100 horsepower the 100 fits agree within about 1 mpg, but at 50 and at 230 horsepower they spread over 4 mpg. The data explain why: 222 cars have between 60 and 100 horsepower, but only 20 have 60 or less and only 10 have more than 200, so whether a resample draws a few more or a few less of them moves the ends of the curve.
+
+### Exercise 13
+
+Keep the seed and the 100 bootstrap fits. Replace the table with a plot: draw each fitted curve as a thin line across every horsepower from 46 to 230, on top of a scatter plot of the cars. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-bootstrap-13
+#| echo: false
+learnr2::question(
+  "Keep the seed and the 100 bootstrap fits. Replace the table with a plot: draw each fitted curve as a thin line across every horsepower from 46 to 230, on top of a scatter plot of the cars. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of mpg against horsepower for 392 cars, with 100 blue curves, one for each bootstrap fit of a quadratic model. The curves form a narrow band through the middle of the data and fan out at the low and high ends of horsepower, and all of them bottom out near 190 horsepower and turn upward."
+set.seed(1)
+tibble(sample = 1:100) |>
+  mutate(fit = map(sample, \(i) {
+    lm(mpg ~ horsepower + I(horsepower^2),
+       data = slice_sample(Auto, prop = 1, replace = TRUE)) |>
+      augment(newdata = tibble(horsepower = 46:230))
+  })) |>
+  unnest(fit) |>
+  ggplot(aes(x = horsepower)) +
+  geom_point(data = Auto, aes(y = mpg)) +
+  geom_line(aes(y = .fitted, group = sample), color = "blue", alpha = 0.1)
+```
+
+###
+
+Every curve bottoms out near 190 horsepower and then turns up, predicting that the most powerful cars get better mileage than slightly weaker ones. A parabola has to turn somewhere, and with only 10 cars above 200 horsepower, the data can barely say whether real cars do.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Make the points partly transparent so the curves show through. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-bootstrap-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Make the points partly transparent so the curves show through. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-bootstrap-14-answer
+#| echo: true
+#| fig-alt: "Scatterplot of miles per gallon against horsepower for 392 cars, in light gray, with 100 blue quadratic curves fit to bootstrap samples. The curves agree closely in the middle of the data, near 100 horsepower, and spread apart at both ends, where there are few cars."
+set.seed(1)
+tibble(sample = 1:100) |>
+  mutate(fit = map(sample, \(i) {
+    lm(mpg ~ horsepower + I(horsepower^2),
+       data = slice_sample(Auto, prop = 1, replace = TRUE)) |>
+      augment(newdata = tibble(horsepower = 46:230))
+  })) |>
+  unnest(fit) |>
+  ggplot(aes(x = horsepower)) +
+  geom_point(data = Auto, aes(y = mpg), alpha = 0.3) +
+  geom_line(aes(y = .fitted, group = sample), color = "blue", alpha = 0.1) +
+  theme_minimal() +
+  labs(
+    title = "Quadratic Fits of Mileage on Horsepower, 100 Bootstrap Samples",
+    subtitle = "The fits agree within about 1 mpg in the middle of the data but spread\nover 4 mpg at the ends, where cars are few",
+    x = "Horsepower",
+    y = "Miles per gallon",
+    caption = "Source: ISLR2 Auto data, 392 cars, model years 1970-1982"
+  )
+```
+
+###
+
+The bootstrap measures how much a fit wobbles from sample to sample, not whether its shape is right: all 100 curves share the upturn because every resample comes from the same 392 cars. Judging the shape is the job of cross-validation, from the first topic.
+
+## Summary
+
+This tutorial covered Chapter 5, "Resampling Methods," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how to estimate a model's error on new data with a validation set, with leave-one-out cross-validation, and with k-fold cross-validation, and how the bootstrap measures the uncertainty of an estimate, using the gas mileage of 392 cars and 100 simulated returns on two assets.
+
+For a fuller treatment, read Chapter 7, "Model Assessment and Selection," of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which its authors offer free. For resampling in the tidymodels style, read the documentation of **rsample**.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/resampling-methods/blob/main/analysis.qmd
+```
+
+###
+
+On simulated data, where the true test error is known, the chapter finds that cross-validation curves sometimes miss its level but usually reach their lowest point near the right flexibility. For choosing a model, the location of that lowest point is what counts.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/resampling-methods/
+```
+
+###
+
+Holding data out is not the only way to estimate test error. Chapter 6 covers measures such as $C_p$, AIC, and BIC, which instead add a penalty to the training error for each parameter a model uses.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "resampling-methods")
+```

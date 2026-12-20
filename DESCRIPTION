@@ -25,6 +25,8 @@ URL: https://learnr2-tutorials.github.io/james.islr/, https://github.com/learnr2
 Imports:
     learnr2
 Suggests:
+    boot,
+    broom,
     ISLR2,
     knitr,
     quarto,

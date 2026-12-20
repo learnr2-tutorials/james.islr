@@ -1,5 +1,8 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 5, *Resampling Methods* (`resampling-
+  methods`).
+
 * Added the tutorial for Chapter 1, *Introduction* (`introduction`), the
   package's reference tutorial.
 

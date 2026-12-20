@@ -12,6 +12,7 @@
 #' @section Tutorials:
 #' \itemize{
 #'   \item \strong{Introduction} (introduction): Chapter 1 --- supervised and unsupervised learning, regression and classification, notation, the Wage and Smarket data
+#'   \item \strong{Resampling Methods} (resampling-methods): Chapter 5 --- validation set approach, LOOCV and its leverage shortcut, k-fold cross-validation, the bootstrap for a portfolio weight and for regression standard errors
 #' }
 #'
 #' @section Running Tutorials:
