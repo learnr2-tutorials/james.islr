@@ -209,6 +209,17 @@ tutorial's findings when it is pushed.
   additive Poisson model gives days off the same rush-hour peaks as working days,
   and an hour-by-working-day interaction more than halves its deviance. Weekly is
   unused.
+- **Chapter 10.** Caravan: a 5-unit network overfits at low weight decay; test
+  cross-entropy is U-shaped in decay, best at 10 (0.200, against logistic
+  regression's 0.221), and ridge or lasso logistic regression nearly matches it
+  (0.203). NYSE: a network with the day of the week forecasts log volume no better
+  than a linear AR(5) with the day (test R² 45.4% against 46.0%); Monday has the
+  lowest average volume, against the chapter's expectation.
+- **Chapter 13.** Simulated: Bonferroni and Holm hold the family-wise error rate
+  to 2.6% with power about 10%, while Benjamini-Hochberg holds the false discovery
+  rate to 2.5% with power 58%. Fund: Bonferroni rejects none, Benjamini-Hochberg
+  at q = 0.1 makes 146 discoveries, 129 of them among managers 1 to 200, and only
+  72 of the 146 have a positive mean.
 
 ## Departures from the guide
 
@@ -219,3 +230,8 @@ instead, and why. Mark a known gap that is not yet fixed *not yet done*.
   that compares several models fits each in its own chunk ("Start a new chunk
   that ..."), since later chunks reuse the fits and `show_file()` shows only the
   last chunk (`tree-based-methods`).
+- **A dataset the chapter does not use, in `deep-learning`** (guide §7, *Its
+  data*). Chapter 10's own classification data (MNIST, CIFAR-100, IMDb) are too big
+  to fit at render, and its Hitters example belongs to Chapter 6, so the first
+  topic uses `Caravan` (from Chapters 4 and 8 of the book). The second topic uses
+  the chapter's own `NYSE`.

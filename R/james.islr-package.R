@@ -20,6 +20,7 @@
 #'   \item \strong{Moving Beyond Linearity} (moving-beyond-linearity): Chapter 7 --- polynomial regression, step functions, regression and natural splines, smoothing splines, local regression, generalized additive models for regression and classification, the Boston and Wage data
 #'   \item \strong{Tree-Based Methods} (tree-based-methods): Chapter 8 --- classification and regression trees, pruning, bagging, random forests, boosting, and BART
 #'   \item \strong{Support Vector Machines} (support-vector-machines): Chapter 9 --- hyperplanes, maximal margin classifier, support vector classifier and cost, polynomial and radial kernels, cross-validation with tune(), one-versus-one classification, gene expression data
+#'   \item \strong{Deep Learning} (deep-learning): Chapter 10 --- single-layer neural networks, cross-entropy, weight decay, autoregression and nonlinear autoregression, with CNNs, RNNs and document classification described
 #'   \item \strong{Survival Analysis and Censored Data} (survival-analysis): Chapter 11 --- censoring, Kaplan-Meier curves, the log-rank test, Cox proportional hazards, concordance
 #'   \item \strong{Unsupervised Learning} (unsupervised-learning): Chapter 12 --- principal components analysis, scaling, proportion of variance explained, matrix completion, hierarchical clustering and linkage, K-means clustering
 #' }

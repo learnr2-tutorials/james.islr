@@ -1,0 +1,1187 @@
+---
+title: "Deep Learning"
+subtitle: "Neural networks with one hidden layer, cross-entropy and weight decay, and lagged predictors for a time series, fit to insurance customers and New York Stock Exchange trading volume."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 10
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+library(nnet)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 10, "Deep Learning," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how a neural network with one hidden layer turns its inputs into a prediction, how cross-entropy, squared error, and weight decay decide which network gets fit, and how to judge a network against a simpler linear model, while fitting networks to two of the book's datasets: 5,822 insurance customers and 24 years of trading on the New York Stock Exchange.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `deep-learning`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Deep Learning"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named deep-learning. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Deep Learning\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Neural networks first became popular in the late 1980s, then lost ground to support vector machines, boosting, and random forests, which needed less hand tuning. They came back after 2010 under the name *deep learning*, winning at image, speech, and text problems, largely because far bigger training sets had become available.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, and **[nnet](https://cran.r-project.org/package=nnet)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, ISLR2, and nnet, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+library(nnet)
+```
+
+###
+
+**nnet** comes with every installation of R and fits networks with a single hidden layer in a second or two. The chapter's lab uses deep-learning software, **keras** in the first printing and **[torch](https://torch.mlverse.org/)** in the version on the book's website, which can stack many layers but needs a large download before its first use.
+
+## Insurance data
+
+`Caravan` records 5,822 customers of a Dutch insurance company and whether each bought insurance for a caravan, the British and Dutch word for a camping trailer. The chapter's own classification examples, tens of thousands of images and movie reviews, are too big to fit here, so this topic uses `Caravan`, which the book first analyzes in Chapter 4, to see what one hidden layer can do for a two-class output.
+
+### Exercise 1
+
+Add a chunk that prints `Caravan` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints Caravan as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-1-answer
+#| echo: true
+Caravan |>
+  as_tibble()
+```
+
+###
+
+Each row is a customer, so $n = 5{,}822$, and every column but the last, `Purchase`, is an input, so $p = 85$. In the chapter's terms, those 85 inputs $X_1, \ldots, X_p$ form the *input layer* of a network, and every one of them feeds every unit of the hidden layer.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Caravan`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: insurance-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Caravan. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     The data contains 5822 real customer records. Each record consists
+     of 86 variables, containing sociodemographic data (variables 1-43)
+     and product ownership (variables 44-86). The sociodemographic data
+     is derived from zip codes. All customers living in areas with the
+     same zip code have the same sociodemographic attributes. Variable
+     86 ('Purchase') indicates whether the customer purchased a caravan
+     insurance policy. Further information on the individual variables
+     can be obtained at
+     http://www.liacs.nl/~putten/library/cc2000/data.html
+
+Source:
+
+     The data was originally supplied by Sentient Machine Research and
+     was used in the CoIL Challenge 2000.
+```
+
+###
+
+The first 43 columns describe a customer's postal area, not the customer, so neighbors share them, and the product columns run from 44 to 85, since column 86 is the output. In the challenge's data dictionary, a name beginning with `P` is how much the customer pays for one kind of policy and a name beginning with `A` is how many such policies the customer holds, both recorded as coded levels rather than raw amounts.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the customers in each level of `Purchase`, and adds each level's share. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the customers in each level of Purchase, and adds each level's share. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-3-answer
+#| echo: true
+Caravan |>
+  as_tibble() |>
+  count(Purchase) |>
+  mutate(share = n / sum(n))
+```
+
+###
+
+Only 348 customers, 6.0%, bought the policy, so a rule that always says No is right 94.0% of the time and useless. A network for a two-class output therefore reports a probability, $\Pr(Y = \text{Yes} \mid X)$, by passing its last linear combination through the same sigmoid that logistic regression uses, and we judge it by those probabilities rather than by accuracy.
+
+### Exercise 4
+
+Replace the code in that chunk so that it shows summary statistics for `MOSTYPE`, `MGEMLEEF`, `PPERSAUT`, and `APERSAUT`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows summary statistics for MOSTYPE, MGEMLEEF, PPERSAUT, and APERSAUT. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-4-answer
+#| echo: true
+Caravan |>
+  select(MOSTYPE, MGEMLEEF, PPERSAUT, APERSAUT) |>
+  summary()
+```
+
+###
+
+`MOSTYPE` runs from 1 to 41, but it is a code for a customer subtype, not a quantity, and a network fed the number treats subtype 41 as "more" than subtype 40. The four columns also sit on different scales, and the chapter's lab rescales its inputs before fitting, because a network's fit, and the penalty on its weights, depends on the scale of each input.
+
+### Exercise 5
+
+Replace the code in that chunk so that it shows, for each value of `APERSAUT`, the number of customers and the share who bought caravan insurance. Sort by `APERSAUT`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for each value of APERSAUT, the number of customers and the share who bought caravan insurance. Sort by APERSAUT. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-5-answer
+#| echo: true
+Caravan |>
+  as_tibble() |>
+  summarize(customers = n(), bought = mean(Purchase == "Yes"), .by = APERSAUT) |>
+  arrange(APERSAUT)
+```
+
+###
+
+`APERSAUT` is the number of car policies. Customers with none bought caravan insurance 2.5% of the time, those with one 8.7%, and those with two 15.4%, while the 19 customers with three or more are too few to say anything about.
+
+### Exercise 6
+
+Start a new chunk that creates `caravan_scaled`: `Caravan` as a tibble, with every predictor standardized to have mean 0 and standard deviation 1, and a new column, `set`, that marks the first 1,000 customers as `"test"` and the rest as `"train"`. Then count the customers in each combination of `set` and `Purchase`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-6
+#| echo: false
+learnr2::question(
+  "Start a new chunk that creates caravan_scaled: Caravan as a tibble, with every predictor standardized to have mean 0 and standard deviation 1, and a new column, set, that marks the first 1,000 customers as \"test\" and the rest as \"train\". Then count the customers in each combination of set and Purchase. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-6-answer
+#| echo: true
+caravan_scaled <- Caravan |>
+  as_tibble() |>
+  mutate(
+    across(-Purchase, \(x) as.numeric(scale(x))),
+    set = if_else(row_number() <= 1000, "test", "train")
+  )
+
+caravan_scaled |>
+  count(set, Purchase)
+```
+
+###
+
+The test set holds 59 buyers among 1,000 customers, and the training set 289 among 4,822. This is the split the book's Chapter 4 lab uses for `Caravan`, and the models below see only the training customers, so the test customers measure how each does on people it has never seen.
+
+### Exercise 7
+
+Start a new chunk that fits a logistic regression of `Purchase` on all 85 predictors, using only the training customers. Then show, for the training and the test customers, the average cross-entropy of its predicted probabilities. A customer's cross-entropy is minus the log of the probability the model gave to what that customer actually did. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-7
+#| echo: false
+learnr2::question(
+  "Start a new chunk that fits a logistic regression of Purchase on all 85 predictors, using only the training customers. Then show, for the training and the test customers, the average cross-entropy of its predicted probabilities. A customer's cross-entropy is minus the log of the probability the model gave to what that customer actually did. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-7-answer
+#| echo: true
+logit_fit <- glm(Purchase ~ ., family = binomial,
+                 data = caravan_scaled |> filter(set == "train") |> select(-set))
+
+caravan_scaled |>
+  mutate(p = predict(logit_fit, caravan_scaled, type = "response")) |>
+  summarize(cross_entropy = -mean(log(if_else(Purchase == "Yes", p, 1 - p))),
+            .by = set)
+```
+
+###
+
+For two classes, the chapter's cross-entropy (10.14), averaged over customers, is $-\frac{1}{n}\sum_{i=1}^{n} \left[ y_i \log \hat{p}_i + (1 - y_i) \log (1 - \hat{p}_i) \right]$, with $y_i = 1$ for a buyer, and lower is better. Logistic regression scores 0.192 on the training customers but 0.221 on the test customers, hardly better than the 0.224 earned by giving every test customer the training rate of 6.0%, and the warning says some training customers got fitted probabilities of almost exactly 0 or 1.
+
+### Exercise 8
+
+Replace the code in that chunk so that it fits a neural network with one hidden layer of 5 units to the same training customers, with a weight decay of 0.01 and at most 100 iterations, and prints the model. Set the seed to 1 just before the fit. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a neural network with one hidden layer of 5 units to the same training customers, with a weight decay of 0.01 and at most 100 iterations, and prints the model. Set the seed to 1 just before the fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-8-answer
+#| echo: true
+set.seed(1)
+nnet_fit <- nnet(Purchase ~ .,
+                 data = caravan_scaled |> filter(set == "train") |> select(-set),
+                 size = 5, decay = 0.01, maxit = 100, trace = FALSE)
+
+nnet_fit
+```
+
+###
+
+The chapter writes a network with one hidden layer of $K$ units as
+$$
+f(X) = \beta_0 + \sum_{k=1}^{K} \beta_k \, g\Big(w_{k0} + \sum_{j=1}^{p} w_{kj} X_j\Big),
+$$
+so with $K = 5$ and $p = 85$ there are $5 \times 86 = 430$ weights $w_{kj}$ plus 6 coefficients $\beta_k$, the 436 in the printout. **nnet** uses the sigmoid for the activation $g$, and "entropy fitting" means it chose the weights to minimize cross-entropy, as a classifier should.
+
+### Exercise 9
+
+Add code to that chunk that shows the average cross-entropy of the network's predicted probabilities for the training and the test customers, as you did for logistic regression. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-9
+#| echo: false
+learnr2::question(
+  "Add code to that chunk that shows the average cross-entropy of the network's predicted probabilities for the training and the test customers, as you did for logistic regression. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-9-answer
+#| echo: true
+set.seed(1)
+nnet_fit <- nnet(Purchase ~ .,
+                 data = caravan_scaled |> filter(set == "train") |> select(-set),
+                 size = 5, decay = 0.01, maxit = 100, trace = FALSE)
+
+caravan_scaled |>
+  mutate(p = as.vector(predict(nnet_fit, caravan_scaled))) |>
+  summarize(cross_entropy = -mean(log(if_else(Purchase == "Yes", p, 1 - p))),
+            .by = set)
+```
+
+###
+
+The network fits the training customers far better than logistic regression did, 0.138 against 0.192, and the test customers far worse, 0.284 against 0.221, worse even than guessing 6.0% for everyone. With 436 weights and only 289 buyers to learn from, it has memorized the training set, which is why the chapter treats regularization as essential.
+
+### Exercise 10
+
+Replace the code in that chunk so that it fits the same network five times, with weight decays of 0.01, 0.1, 1, 10, and 100, setting the seed to 1 before each fit. Save, as `decay_results`, a table with the average cross-entropy for the training and the test customers at each decay, and print it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: insurance-data-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits the same network five times, with weight decays of 0.01, 0.1, 1, 10, and 100, setting the seed to 1 before each fit. Save, as decay_results, a table with the average cross-entropy for the training and the test customers at each decay, and print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-10-answer
+#| echo: true
+decay_results <- c(0.01, 0.1, 1, 10, 100) |>
+  map(\(d) {
+    set.seed(1)
+    fit <- nnet(Purchase ~ .,
+                data = caravan_scaled |> filter(set == "train") |> select(-set),
+                size = 5, decay = d, maxit = 100, trace = FALSE)
+    caravan_scaled |>
+      mutate(p = as.vector(predict(fit, caravan_scaled))) |>
+      summarize(cross_entropy = -mean(log(if_else(Purchase == "Yes", p, 1 - p))),
+                .by = set) |>
+      mutate(decay = d)
+  }) |>
+  list_rbind()
+
+decay_results
+```
+
+###
+
+Weight decay is the chapter's ridge penalty (10.31): it adds $\lambda \sum_j \theta_j^2$, where $\theta$ holds every weight, to the cross-entropy being minimized, and **nnet**'s `decay` is $\lambda$. As $\lambda$ grows from 0.01 to 10, test cross-entropy falls from 0.284 to 0.200, and at 100 it climbs back to 0.223, because the weights are shrunk so far that the network predicts nearly 6.0% for everyone.
+
+### Exercise 11
+
+Start a new chunk that plots `decay_results`: average cross-entropy against weight decay, with one line for the training customers and one for the test customers, and the decay on a log scale. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: insurance-data-11
+#| echo: false
+learnr2::question(
+  "Start a new chunk that plots decay_results: average cross-entropy against weight decay, with one line for the training customers and one for the test customers, and the decay on a log scale. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-11-answer
+#| echo: true
+#| fig-alt: "Line chart of average cross-entropy, on the y-axis, against weight decay from 0.01 to 100 on a log scale, with one line for test and one for train. The train line rises steadily from about 0.14 to 0.22, while the test line falls from about 0.28 to a low of 0.20 at a decay of 10 and then rises to about 0.22."
+decay_results |>
+  ggplot(aes(x = decay, y = cross_entropy, color = set)) +
+  geom_line() +
+  scale_x_log10()
+```
+
+###
+
+The training curve only rises, since every bit of penalty keeps the network from fitting those customers as closely as it could. The test curve is the U shape of the bias-variance trade-off: too little decay leaves too much variance, too much leaves too much bias, and the best test fit sits between them.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme. Add points at each decay, show the decays as ordinary numbers rather than powers of ten, and add a dashed horizontal line at 0.221, the test cross-entropy of logistic regression. Add a title, axis labels, a legend with readable labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: insurance-data-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Add points at each decay, show the decays as ordinary numbers rather than powers of ten, and add a dashed horizontal line at 0.221, the test cross-entropy of logistic regression. Add a title, axis labels, a legend with readable labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: insurance-data-12-answer
+#| echo: true
+#| fig-alt: "Line chart with points of average cross-entropy against weight decay, from 0.01 to 100 on a log scale, for training and test customers, with a dashed line at 0.221 for logistic regression. The network beats logistic regression on test customers only at a decay of 10, where its test cross-entropy is 0.200."
+decay_results |>
+  mutate(set = if_else(set == "train", "Training customers", "Test customers")) |>
+  ggplot(aes(x = decay, y = cross_entropy, color = set)) +
+  geom_line() +
+  geom_point() +
+  geom_hline(yintercept = 0.221, linetype = "dashed") +
+  scale_x_log10(labels = scales::label_number(drop0trailing = TRUE)) +
+  theme_minimal() +
+  labs(
+    title = "Cross-Entropy of a 5-Unit Network by Weight Decay",
+    subtitle = "Only with heavy weight decay does the network beat logistic regression\n(dashed line) on new customers",
+    x = "Weight decay (log scale)",
+    y = "Average cross-entropy",
+    color = NULL,
+    caption = "Source: ISLR2 Caravan data, CoIL Challenge 2000"
+  )
+```
+
+###
+
+At a decay of 10 the network reaches 0.200 on the test customers, against 0.221 for plain logistic regression. Yet logistic regression with its own ridge or lasso penalty, chosen by cross-validation, reaches 0.203 on the same test customers, so here, as with the chapter's baseball salaries, the penalty does most of the work and the network adds little, and the chapter's advice is to prefer the simpler model when the two perform alike.
+
+### Exercise 13
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Fit neural networks to the Caravan data
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: insurance-data-13
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Fit neural networks to the Caravan data In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Fit neural networks to the Caravan data
+3fa90b7 Create analysis.qmd
+1d27c55 Initial commit
+```
+
+###
+
+A network's cross-entropy has many local minima, so where the search starts matters. With a decay of 0.01, seeds 1 to 5 give test cross-entropies from 0.263 to 0.321, while with a decay of 10 all five land at 0.200 or 0.201, because a strong penalty smooths away most of the minima.
+
+## Trading volume data
+
+`NYSE` records 6,051 trading days of the New York Stock Exchange, from December 1962 to December 1986. The chapter uses it to forecast each day's trading volume from the days before, first with a recurrent neural network and then with an autoregression, a linear model of lagged values.
+
+### Exercise 1
+
+Add a new chunk that prints `NYSE` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints NYSE as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-1-answer
+#| echo: true
+NYSE |>
+  as_tibble()
+```
+
+###
+
+The chapter writes the three series for day $t$ as $v_t$ for `log_volume`, $r_t$ for `DJ_return`, and $z_t$ for `log_volatility`, with $T = 6{,}051$ days in all. Unlike the customers in `Caravan`, these rows are not independent: each day follows the one before, and `date` is stored as text, not as a date.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::NYSE`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: trading-volume-data-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::NYSE. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Data consisting of the Dow Jones returns, log trading volume, and
+     log volatility for the New York Stock Exchange over a 20 year
+     period
+
+Source:
+
+     B. LeBaron and A. Weigend (1998), IEEE Transactions on Neural
+     Networks 9(1): 213-220.
+```
+
+###
+
+The data cover 24 years, not 20, and the page's Usage section names `Portfolio`, another dataset, so it was copied without being fully edited. The chapter fills in what the page leaves out: `log_volume` is the share of all shares traded that day, relative to its average over the past 100 days, on the log scale, and `DJ_return` is the change in the log of the Dow Jones Industrial Average from the day before.
+
+### Exercise 3
+
+Replace the code in that chunk so that it shows, for each value of `train`, the number of days and the first and last date. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows, for each value of train, the number of days and the first and last date. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-3-answer
+#| echo: true
+NYSE |>
+  as_tibble() |>
+  summarize(days = n(), first = min(date), last = max(date), .by = train)
+```
+
+###
+
+The 4,281 training days run to the end of 1979 and the 1,770 test days cover 1980 to 1986, so the split follows time rather than chance. Forecasting a test day still uses the days just before it, which is fair, since those days are always in the past.
+
+### Exercise 4
+
+Replace the code in that chunk so that it plots `log_volume` against `date` as a line, with `date` turned into a real date. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: trading-volume-data-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots log_volume against date as a line, with date turned into a real date. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-4-answer
+#| echo: true
+#| fig-alt: "Line chart of log_volume, on the y-axis, against date from 1963 to 1987. The series swings from day to day around a level near 0, mostly between about -0.75 and 0.75, with a few spikes beyond 1 or -1 and no long-run trend."
+NYSE |>
+  mutate(date = as.Date(date)) |>
+  ggplot(aes(x = date, y = log_volume)) +
+  geom_line()
+```
+
+###
+
+Because each day's volume is measured against its own recent average, the series hovers around 0 for all 24 years instead of growing with the market. What remains is the day-to-day swing, and nearby days look alike, rising and falling together in short runs.
+
+### Exercise 5
+
+Replace the code in that chunk so that it shows the correlation between `log_volume` and its own value 1, 2, 5, 10, and 20 trading days earlier. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the correlation between log_volume and its own value 1, 2, 5, 10, and 20 trading days earlier. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-5-answer
+#| echo: true
+tibble(lag = c(1, 2, 5, 10, 20)) |>
+  mutate(
+    autocorrelation = map_dbl(
+      lag, \(l) cor(NYSE$log_volume, lag(NYSE$log_volume, l), use = "complete.obs")
+    )
+  )
+```
+
+###
+
+The correlation between $v_t$ and $v_{t-\ell}$ is the *autocorrelation* at lag $\ell$: 0.673 for one day apart, and still 0.227 twenty days apart. This is the structure a forecaster can use, and the reason the chapter's models predict today's volume from earlier days.
+
+### Exercise 6
+
+Replace the code in that chunk so that it shows the average `log_volume` and the number of days for each `day_of_week`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the average log_volume and the number of days for each day_of_week. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-6-answer
+#| echo: true
+NYSE |>
+  as_tibble() |>
+  summarize(mean_log_volume = mean(log_volume), days = n(), .by = day_of_week)
+```
+
+###
+
+Monday has the lowest average volume, -0.084, and Wednesday the highest, 0.036. The chapter expects Mondays and Fridays to be busier than the days between, but in these data both trail the midweek days, so check such a claim against the data before building it into a model.
+
+### Exercise 7
+
+Start a new chunk that creates `nyse_lagged`: `NYSE` as a tibble, with `DJ_return`, `log_volume`, and `log_volatility` each standardized, and then five new columns for each of the three, holding its value 1 to 5 days earlier, named like `log_volume_1` to `log_volume_5`. Drop the first five days, which have no full history. Print it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-7
+#| echo: false
+learnr2::question(
+  "Start a new chunk that creates nyse_lagged: NYSE as a tibble, with DJ_return, log_volume, and log_volatility each standardized, and then five new columns for each of the three, holding its value 1 to 5 days earlier, named like log_volume_1 to log_volume_5. Drop the first five days, which have no full history. Print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-7-answer
+#| echo: true
+nyse_lagged <- NYSE |>
+  as_tibble() |>
+  mutate(
+    across(c(DJ_return, log_volume, log_volatility), \(x) as.numeric(scale(x))),
+    across(
+      c(DJ_return, log_volume, log_volatility),
+      list(`1` = \(x) lag(x, 1), `2` = \(x) lag(x, 2), `3` = \(x) lag(x, 3),
+           `4` = \(x) lag(x, 4), `5` = \(x) lag(x, 5))
+    )
+  ) |>
+  slice(-(1:5))
+
+nyse_lagged
+```
+
+###
+
+Each row now carries what the chapter calls the input sequence for day $t$ with lag $L = 5$: the three values from each of days $t-5$ through $t-1$, 15 numbers in all, along with the target $Y = v_t$. Dropping the first five days leaves $T - L = 6{,}046$ rows, the number of input-target pairs the chapter reports.
+
+### Exercise 8
+
+Start a new chunk that computes, for the test days only, the $R^2$ of using yesterday's `log_volume` as the forecast of today's: one minus the mean squared forecast error divided by the variance of `log_volume`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-8
+#| echo: false
+learnr2::question(
+  "Start a new chunk that computes, for the test days only, the R-squared of using yesterday's log_volume as the forecast of today's: one minus the mean squared forecast error divided by the variance of log_volume. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-8-answer
+#| echo: true
+nyse_lagged |>
+  filter(!train) |>
+  summarize(r_squared = 1 - mean((log_volume - log_volume_1)^2) / var(log_volume))
+```
+
+###
+
+Yesterday's value explains 18.1% of the variance of test-day volume, the same 0.18 the chapter reports for this "straw man". A baseline like this needs no fitting at all, and any model that cannot beat it is not worth its complexity.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits, to the training days, a linear regression of `log_volume` on the 15 lagged columns, and shows its $R^2$ on the test days. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits, to the training days, a linear regression of log_volume on the 15 lagged columns, and shows its R-squared on the test days. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-9-answer
+#| echo: true
+ar_fit <- lm(log_volume ~ .,
+             data = nyse_lagged |> filter(train) |>
+               select(log_volume, matches("_[1-5]$")))
+
+nyse_lagged |>
+  mutate(prediction = predict(ar_fit, nyse_lagged)) |>
+  filter(!train) |>
+  summarize(r_squared = 1 - mean((log_volume - prediction)^2) / var(log_volume))
+```
+
+###
+
+This is an order-5 *autoregression*, AR(5), which the chapter writes for volume alone as $\hat{v}_t = \hat{\beta}_0 + \hat{\beta}_1 v_{t-1} + \cdots + \hat{\beta}_5 v_{t-5}$, here with the lags of $r_t$ and $z_t$ added, for 16 coefficients. Its test $R^2$ of 0.413 matches the chapter's 0.41, more than twice the straw man's.
+
+### Exercise 10
+
+Add a second linear model, which also includes `day_of_week` as a predictor. Change the code so that it shows, in one table, the test $R^2$ of yesterday's value, of the first model, labeled `AR(5)`, and of the second, labeled `AR(5) + day`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-10
+#| echo: false
+learnr2::question(
+  "Add a second linear model, which also includes day_of_week as a predictor. Change the code so that it shows, in one table, the test R-squared of yesterday's value, of the first model, labeled AR(5), and of the second, labeled AR(5) + day. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-10-answer
+#| echo: true
+ar_fit <- lm(log_volume ~ .,
+             data = nyse_lagged |> filter(train) |>
+               select(log_volume, matches("_[1-5]$")))
+
+ar_day_fit <- lm(log_volume ~ .,
+                 data = nyse_lagged |> filter(train) |>
+                   select(log_volume, day_of_week, matches("_[1-5]$")))
+
+nyse_lagged |>
+  mutate(
+    Yesterday = log_volume_1,
+    `AR(5)` = predict(ar_fit, nyse_lagged),
+    `AR(5) + day` = predict(ar_day_fit, nyse_lagged)
+  ) |>
+  filter(!train) |>
+  pivot_longer(Yesterday:`AR(5) + day`, names_to = "model", values_to = "prediction") |>
+  summarize(r_squared = 1 - mean((log_volume - prediction)^2) / var(log_volume),
+            .by = model)
+```
+
+###
+
+Knowing the day of the week raises the test $R^2$ from 0.413 to 0.460, the chapter's 0.46. The chapter one-hot encodes the day into five indicator columns, and `lm()` keeps four of them, one fewer than the number of days, because the intercept already stands for the fifth.
+
+### Exercise 11
+
+Add a neural network to the table, labeled `Network + day`: one hidden layer of 5 units, fit to the training days with the same predictors as `AR(5) + day`, a weight decay of 1, a linear output, and at most 200 iterations. Set the seed to 1 just before the fit. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: trading-volume-data-11
+#| echo: false
+learnr2::question(
+  "Add a neural network to the table, labeled Network + day: one hidden layer of 5 units, fit to the training days with the same predictors as AR(5) + day, a weight decay of 1, a linear output, and at most 200 iterations. Set the seed to 1 just before the fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-11-answer
+#| echo: true
+ar_fit <- lm(log_volume ~ .,
+             data = nyse_lagged |> filter(train) |>
+               select(log_volume, matches("_[1-5]$")))
+
+ar_day_fit <- lm(log_volume ~ .,
+                 data = nyse_lagged |> filter(train) |>
+                   select(log_volume, day_of_week, matches("_[1-5]$")))
+
+set.seed(1)
+network_fit <- nnet(log_volume ~ .,
+                    data = nyse_lagged |> filter(train) |>
+                      select(log_volume, day_of_week, matches("_[1-5]$")),
+                    size = 5, decay = 1, linout = TRUE, maxit = 200,
+                    trace = FALSE)
+
+nyse_lagged |>
+  mutate(
+    Yesterday = log_volume_1,
+    `AR(5)` = predict(ar_fit, nyse_lagged),
+    `AR(5) + day` = predict(ar_day_fit, nyse_lagged),
+    `Network + day` = as.vector(predict(network_fit, nyse_lagged))
+  ) |>
+  filter(!train) |>
+  pivot_longer(Yesterday:`Network + day`, names_to = "model", values_to = "prediction") |>
+  summarize(r_squared = 1 - mean((log_volume - prediction)^2) / var(log_volume),
+            .by = model)
+```
+
+###
+
+This is the chapter's nonlinear autoregression: the same 19 inputs as `AR(5) + day`, fed through 5 hidden units, for $5 \times 20 + 6 = 106$ weights, and a linear output because the target is a number, so the loss is squared error (10.9). Its test $R^2$ of 0.454 falls just short of the linear model's 0.460, and seeds 1 to 5 all give between 0.445 and 0.454.
+
+### Exercise 12
+
+Replace the table with a bar chart of the four test $R^2$ values, one bar per model. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: trading-volume-data-12
+#| echo: false
+learnr2::question(
+  "Replace the table with a bar chart of the four test R-squared values, one bar per model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-12-answer
+#| echo: true
+#| fig-alt: "Bar chart of test R-squared, on the y-axis, for four models on the x-axis in alphabetical order: AR(5) about 0.41, AR(5) + day about 0.46, Network + day about 0.45, and Yesterday about 0.18."
+ar_fit <- lm(log_volume ~ .,
+             data = nyse_lagged |> filter(train) |>
+               select(log_volume, matches("_[1-5]$")))
+
+ar_day_fit <- lm(log_volume ~ .,
+                 data = nyse_lagged |> filter(train) |>
+                   select(log_volume, day_of_week, matches("_[1-5]$")))
+
+set.seed(1)
+network_fit <- nnet(log_volume ~ .,
+                    data = nyse_lagged |> filter(train) |>
+                      select(log_volume, day_of_week, matches("_[1-5]$")),
+                    size = 5, decay = 1, linout = TRUE, maxit = 200,
+                    trace = FALSE)
+
+nyse_lagged |>
+  mutate(
+    Yesterday = log_volume_1,
+    `AR(5)` = predict(ar_fit, nyse_lagged),
+    `AR(5) + day` = predict(ar_day_fit, nyse_lagged),
+    `Network + day` = as.vector(predict(network_fit, nyse_lagged))
+  ) |>
+  filter(!train) |>
+  pivot_longer(Yesterday:`Network + day`, names_to = "model", values_to = "prediction") |>
+  summarize(r_squared = 1 - mean((log_volume - prediction)^2) / var(log_volume),
+            .by = model) |>
+  ggplot(aes(x = model, y = r_squared)) +
+  geom_col()
+```
+
+###
+
+The chapter's own network for these data is a *recurrent* neural network, which reads the five days in order, updating a hidden state with the same weights at each step, rather than taking all 15 lagged values at once as our network does. In **torch**, with **[luz](https://mlverse.github.io/luz/)**, a sketch of one, given an array `x_train` with one row per day, 5 steps, and 3 series, looks like this:
+
+```r
+library(torch)
+library(luz)
+
+volume_rnn <- nn_module(
+  initialize = function() {
+    self$rnn <- nn_rnn(input_size = 3, hidden_size = 12, batch_first = TRUE)
+    self$output <- nn_linear(12, 1)
+  },
+  forward = function(x) {
+    hidden <- self$rnn(x)[[1]]
+    self$output(hidden[, 5, ])
+  }
+)
+
+rnn_fit <- volume_rnn |>
+  setup(loss = nn_mse_loss(), optimizer = optim_rmsprop) |>
+  fit(list(x_train, y_train), epochs = 200,
+      dataloader_options = list(batch_size = 64))
+```
+
+### Exercise 13
+
+Improve the plot. Give it a minimal theme. Put the bars in order of $R^2$ and make them horizontal, show $R^2$ as a percentage, and label each bar with its value. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: trading-volume-data-13
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Put the bars in order of R-squared and make them horizontal, show R-squared as a percentage, and label each bar with its value. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: trading-volume-data-13-answer
+#| echo: true
+#| fig-alt: "Horizontal bar chart of the share of variance in daily NYSE trading volume explained on test days, 1980 to 1986, by four forecasts: AR(5) + day 46.0%, Network + day 45.4%, AR(5) 41.3%, and Yesterday 18.1%. The neural network explains slightly less than the linear autoregression with the day of the week."
+ar_fit <- lm(log_volume ~ .,
+             data = nyse_lagged |> filter(train) |>
+               select(log_volume, matches("_[1-5]$")))
+
+ar_day_fit <- lm(log_volume ~ .,
+                 data = nyse_lagged |> filter(train) |>
+                   select(log_volume, day_of_week, matches("_[1-5]$")))
+
+set.seed(1)
+network_fit <- nnet(log_volume ~ .,
+                    data = nyse_lagged |> filter(train) |>
+                      select(log_volume, day_of_week, matches("_[1-5]$")),
+                    size = 5, decay = 1, linout = TRUE, maxit = 200,
+                    trace = FALSE)
+
+nyse_lagged |>
+  mutate(
+    Yesterday = log_volume_1,
+    `AR(5)` = predict(ar_fit, nyse_lagged),
+    `AR(5) + day` = predict(ar_day_fit, nyse_lagged),
+    `Network + day` = as.vector(predict(network_fit, nyse_lagged))
+  ) |>
+  filter(!train) |>
+  pivot_longer(Yesterday:`Network + day`, names_to = "model", values_to = "prediction") |>
+  summarize(r_squared = 1 - mean((log_volume - prediction)^2) / var(log_volume),
+            .by = model) |>
+  ggplot(aes(x = r_squared, y = fct_reorder(model, r_squared))) +
+  geom_col() +
+  geom_text(aes(label = scales::label_percent(accuracy = 0.1)(r_squared)),
+            hjust = -0.1) +
+  scale_x_continuous(labels = scales::label_percent(),
+                     expand = expansion(mult = c(0, 0.1))) +
+  theme_minimal() +
+  labs(
+    title = "Test R-Squared of Forecasts of Daily NYSE Trading Volume",
+    subtitle = "A neural network forecasts volume no better than a linear autoregression\nwith the day of the week",
+    x = "Variance of log volume explained, 1980-1986",
+    y = NULL,
+    caption = "Source: ISLR2 NYSE data, LeBaron and Weigend (1998)"
+  )
+```
+
+###
+
+The chapter's networks did a little better, an $R^2$ of 0.47 for its nonlinear autoregression with the day of the week, but every fitted model, here or in the chapter, linear or not, explains between 41% and 47%. When the simple model is this close, it wins on everything else: it fits in a moment, gives the same answer every time, and its coefficients can be read.
+
+## Summary
+
+This tutorial covered Chapter 10, "Deep Learning," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how a neural network with one hidden layer turns its inputs into a prediction, how cross-entropy, squared error, and weight decay decide which network gets fit, and how to judge a network against a simpler linear model, while fitting networks to two of the book's datasets: 5,822 insurance customers and 24 years of trading on the New York Stock Exchange.
+
+For the networks this tutorial could only describe, read the documentation of [**torch** for R](https://torch.mlverse.org/), whose version of the chapter's lab is on the book's website. For where the `NYSE` data come from, read Blake LeBaron and Andreas Weigend's paper, "[A Bootstrap Evaluation of the Effect of Data Splitting on Financial Time Series](https://doi.org/10.1109/72.655043)," in *IEEE Transactions on Neural Networks* (1998).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/deep-learning/blob/main/analysis.qmd
+```
+
+###
+
+For images, the chapter's tool is the *convolutional* neural network, whose hidden layers slide small learned filters over the picture to detect edges and textures, then shrink the result by *pooling*, keeping the largest value in each small block. Stacking convolution and pooling layers builds features of features, from edges to eyes to faces, before a final softmax layer assigns probabilities to the classes.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/deep-learning/
+```
+
+###
+
+For text, the chapter turns each movie review into a *bag of words*, a row of 10,000 zeros and ones marking which common words appear, and finds that a lasso logistic regression and a two-layer network both classify about 88% of reviews correctly. Its advice holds across all these examples: deep learning earns its complexity when the training set is huge and interpretation matters little, and otherwise a simpler model deserves the first try.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "deep-learning")
+```
