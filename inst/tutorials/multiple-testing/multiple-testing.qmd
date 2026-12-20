@@ -1,0 +1,1216 @@
+---
+title: "Multiple Testing"
+subtitle: "Type I errors, the family-wise error rate, the false discovery rate, and the Bonferroni, Holm, and Benjamini-Hochberg procedures, on simulated data and on 2,000 fund managers."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 13
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(ISLR2)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 13, "Multiple Testing," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn why running many hypothesis tests at once produces false discoveries, how the Bonferroni and Holm procedures control the family-wise error rate, how the Benjamini-Hochberg procedure controls the false discovery rate instead, and how re-sampling can stand in for a theoretical null distribution, using simulated studies in which we know the truth and the monthly returns of 2,000 fund managers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `multiple-testing`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Multiple Testing"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named multiple-testing. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Multiple Testing\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+The earlier chapters were about estimating and predicting. This one is about testing: deciding, for each of many null hypotheses, whether the data give enough evidence to reject it, when a few rejections out of thousands will happen by luck alone.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)** and **[ISLR2](https://cran.r-project.org/package=ISLR2)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse and ISLR2, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(ISLR2)
+```
+
+###
+
+Everything this tutorial needs for testing comes with R itself: `t.test()` runs a t-test, and `p.adjust()` applies the Bonferroni, Holm, and Benjamini-Hochberg corrections. **ISLR2** supplies the `Fund` data.
+
+## Simulated tests
+
+In real data we never know which null hypotheses are true, so we cannot count our mistakes. A simulation fixes that: we decide which nulls are true, run the tests, and then check every decision against the truth.
+
+### Exercise 1
+
+Add a chunk that simulates 500 studies, with the seed set to 6. Each study runs 100 tests, and each test has 10 observations drawn from a normal distribution with standard deviation 1. The mean is 1 in tests 1 to 50 and 0 in tests 51 to 100. Keep four columns: `study`, `test`, `h0` (`"True"` when the test's mean is 0, `"False"` otherwise), and the observation, `x`. Save the result as `sims` and print it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that simulates 500 studies, with the seed set to 6. Each study runs 100 tests, and each test has 10 observations drawn from a normal distribution with standard deviation 1. The mean is 1 in tests 1 to 50 and 0 in tests 51 to 100. Keep four columns: study, test, h0 (\"True\" when the test's mean is 0, \"False\" otherwise), and the observation, x. Save the result as sims and print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-1-answer
+#| echo: true
+set.seed(6)
+sims <- tibble(
+  study = rep(1:500, each = 1000),
+  test = rep(rep(1:100, each = 10), times = 500),
+  h0 = if_else(test <= 50, "False", "True"),
+  x = rnorm(500000, mean = if_else(test <= 50, 1, 0))
+)
+sims
+```
+
+###
+
+Test $j$ checks the null hypothesis $H_{0j}: \mu_j = 0$, where $\mu_j$ is the mean of its observations, for $j = 1, \ldots, m$ with $m = 100$. The book writes $m_0$ for the number of true nulls, here 50, a number that only a simulation lets us know.
+
+### Exercise 2
+
+Start a new chunk below that one, so that `sims` keeps a chunk of its own. In it, run a one-sample t-test of whether the mean of the 10 observations in study 1, test 1 is zero. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk below that one, so that sims keeps a chunk of its own. In it, run a one-sample t-test of whether the mean of the 10 observations in study 1, test 1 is zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-2-answer
+#| echo: true
+sims |>
+  filter(study == 1, test == 1) |>
+  pull(x) |>
+  t.test()
+```
+
+###
+
+The test statistic is $T = 3.8055$, and its p-value, 0.004182, is the chance of a statistic at least that far from zero if $H_{01}$ were true. It is not the chance that $H_{01}$ is true, the misreading the chapter warns against most strongly.
+
+### Exercise 3
+
+Replace the code in that chunk so that, for study 1, it shows each test's sample mean, its t-statistic (the sample mean divided by its standard error, which is the standard deviation over the square root of 10), and its two-sided p-value from a t-distribution with 9 degrees of freedom. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for study 1, it shows each test's sample mean, its t-statistic (the sample mean divided by its standard error, which is the standard deviation over the square root of 10), and its two-sided p-value from a t-distribution with 9 degrees of freedom. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-3-answer
+#| echo: true
+sims |>
+  filter(study == 1) |>
+  summarize(
+    mean = mean(x),
+    t = mean(x) / (sd(x) / sqrt(10)),
+    .by = c(test, h0)
+  ) |>
+  mutate(p = 2 * pt(-abs(t), df = 9))
+```
+
+###
+
+The one-sample statistic is $T = \sqrt{n}\,\bar{x}/s$, with $n = 10$, and test 1's values, 3.81 and 0.00418, match `t.test()` exactly. Computing it directly is much faster than calling `t.test()` 50,000 times, which the rest of this topic needs.
+
+### Exercise 4
+
+Replace the code in that chunk so that, for study 1, it counts the tests whose p-value is 0.05 or less and the tests whose p-value is above 0.05, separately for true and false null hypotheses. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for study 1, it counts the tests whose p-value is 0.05 or less and the tests whose p-value is above 0.05, separately for true and false null hypotheses. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-4-answer
+#| echo: true
+sims |>
+  filter(study == 1) |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(test, h0)) |>
+  mutate(p = 2 * pt(-abs(t), df = 9)) |>
+  count(h0, reject = p <= 0.05)
+```
+
+###
+
+In the book's notation, $V = 3$ true nulls were rejected (Type I errors, or false positives), $S = 40$ false nulls were rejected, $U = 47$ true nulls were kept, and $W = 10$ false nulls were kept (Type II errors). With real data we would see only the total rejections, $R = V + S = 43$, and never how they split.
+
+### Exercise 5
+
+Replace the code in that chunk so that it makes a histogram of the p-values of every test in all 500 studies, with bars 0.05 wide starting at zero and one panel for true nulls and one for false nulls. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-tests-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a histogram of the p-values of every test in all 500 studies, with bars 0.05 wide starting at zero and one panel for true nulls and one for false nulls. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-5-answer
+#| echo: true
+#| fig-alt: "Histograms of 25,000 p-values each, with bars 0.05 wide, in two panels by whether the null hypothesis is false or true. For false nulls, the first bar, from 0 to 0.05, holds about 20,000 p-values and the rest are small. For true nulls, every bar is about the same height, near 1,250."
+sims |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(study, test, h0)) |>
+  mutate(p = 2 * pt(-abs(t), df = 9)) |>
+  ggplot(aes(x = p)) +
+  geom_histogram(binwidth = 0.05, boundary = 0) +
+  facet_wrap(~ h0)
+```
+
+###
+
+When the null is true, a p-value is equally likely to land anywhere from 0 to 1, so 5.2% of the 25,000 true-null p-values fall below 0.05, which is why rejecting at $p \le \alpha$ makes the Type I error rate $\alpha$. When the null is false, 80.2% fall below 0.05, and that share is the test's *power*.
+
+### Exercise 6
+
+Replace the code in that chunk so that, for each of the 500 studies, it counts the true nulls with a p-value of 0.05 or less, and then shows the share of studies with at least one. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for each of the 500 studies, it counts the true nulls with a p-value of 0.05 or less, and then shows the share of studies with at least one. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-6-answer
+#| echo: true
+sims |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(study, test, h0)) |>
+  mutate(p = 2 * pt(-abs(t), df = 9)) |>
+  summarize(V = sum(p <= 0.05 & h0 == "True"), .by = study) |>
+  summarize(at_least_one = mean(V >= 1))
+```
+
+###
+
+The *family-wise error rate* is the probability that a family of tests produces one or more Type I errors, $\text{FWER} = \Pr(V \ge 1)$. For $m_0$ independent true nulls each tested at level $\alpha$, it is $1 - (1 - \alpha)^{m_0} = 1 - 0.95^{50} = 0.923$, close to the 0.932 the simulation found.
+
+### Exercise 7
+
+Replace the code in that chunk so that, for study 1, it adds Bonferroni-adjusted p-values and counts the tests whose adjusted p-value is 0.05 or less, separately for true and false nulls. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for study 1, it adds Bonferroni-adjusted p-values and counts the tests whose adjusted p-value is 0.05 or less, separately for true and false nulls. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-7-answer
+#| echo: true
+sims |>
+  filter(study == 1) |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(test, h0)) |>
+  mutate(
+    p = 2 * pt(-abs(t), df = 9),
+    bonferroni = p.adjust(p, method = "bonferroni")
+  ) |>
+  count(h0, reject = bonferroni <= 0.05)
+```
+
+###
+
+Bonferroni rejects a null only when $p_j \le \alpha/m$, here $0.05/100 = 0.0005$, and since $\Pr(A_1 \cup \cdots \cup A_m) \le \sum_j \Pr(A_j)$ for any events, the FWER is at most $m \cdot \alpha/m = \alpha$. The price shows in the table: no Type I errors, but only 3 of the 50 false nulls rejected.
+
+### Exercise 8
+
+Change the code so that it uses Holm's method instead of Bonferroni's. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-8
+#| echo: false
+learnr2::question(
+  "Change the code so that it uses Holm's method instead of Bonferroni's. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-8-answer
+#| echo: true
+sims |>
+  filter(study == 1) |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(test, h0)) |>
+  mutate(
+    p = 2 * pt(-abs(t), df = 9),
+    holm = p.adjust(p, method = "holm")
+  ) |>
+  count(h0, reject = holm <= 0.05)
+```
+
+###
+
+Holm sorts the p-values, $p_{(1)} \le \cdots \le p_{(m)}$, finds the first $j$ with $p_{(j)} > \alpha/(m + 1 - j)$, calls it $L$, and rejects every null with $p_j < p_{(L)}$, so its bar rises after each rejection. It also controls the FWER and always rejects at least as many nulls as Bonferroni, but here both stop at 3, because the fourth smallest p-value, 0.00081, is above its bar of $0.05/97 = 0.00052$.
+
+### Exercise 9
+
+Change the code so that it uses the Benjamini-Hochberg method instead of Holm's. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-9
+#| echo: false
+learnr2::question(
+  "Change the code so that it uses the Benjamini-Hochberg method instead of Holm's. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-9-answer
+#| echo: true
+sims |>
+  filter(study == 1) |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(test, h0)) |>
+  mutate(
+    p = 2 * pt(-abs(t), df = 9),
+    bh = p.adjust(p, method = "BH")
+  ) |>
+  count(h0, reject = bh <= 0.05)
+```
+
+###
+
+[Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) find $L = \max\{j : p_{(j)} < qj/m\}$ and reject every null with $p_j \le p_{(L)}$, which keeps the *false discovery rate*, $\text{FDR} = E(V/R)$, at or below $q$. At $q = 0.05$ they reject 27 nulls, 26 of them false, so 1 in 27, or 3.7%, of this study's discoveries are false.
+
+### Exercise 10
+
+Replace the code in that chunk so that it compares the four approaches across all 500 studies: no correction, Bonferroni, Holm, and Benjamini-Hochberg, each rejecting at 0.05. For each approach, show the share of studies with at least one false rejection (the FWER), the average share of rejections that are false (the FDR, counting a study with no rejections as zero), and the average share of the 50 false nulls rejected (the power). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulated-tests-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it compares the four approaches across all 500 studies: no correction, Bonferroni, Holm, and Benjamini-Hochberg, each rejecting at 0.05. For each approach, show the share of studies with at least one false rejection (the FWER), the average share of rejections that are false (the FDR, counting a study with no rejections as zero), and the average share of the 50 false nulls rejected (the power). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-10-answer
+#| echo: true
+sims |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(study, test, h0)) |>
+  mutate(p = 2 * pt(-abs(t), df = 9)) |>
+  mutate(
+    None = p <= 0.05,
+    Bonferroni = p.adjust(p, method = "bonferroni") <= 0.05,
+    Holm = p.adjust(p, method = "holm") <= 0.05,
+    BH = p.adjust(p, method = "BH") <= 0.05,
+    .by = study
+  ) |>
+  pivot_longer(None:BH, names_to = "method", values_to = "reject") |>
+  summarize(
+    V = sum(reject & h0 == "True"),
+    S = sum(reject & h0 == "False"),
+    .by = c(study, method)
+  ) |>
+  summarize(
+    FWER = mean(V >= 1),
+    FDR = mean(V / pmax(V + S, 1)),
+    power = mean(S / 50),
+    .by = method
+  )
+```
+
+###
+
+Each correction keeps its own promise: Bonferroni and Holm hold the FWER to 2.6%, and Benjamini-Hochberg holds the FDR to 2.5%, below its $q$ of 5%, even though it makes at least one false rejection in 52.8% of studies. The adjustment is done within each study, because a study's family is its own 100 tests.
+
+### Exercise 11
+
+Add to the code a bar chart of the three rates, with one bar per approach and one panel per rate. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-tests-11
+#| echo: false
+learnr2::question(
+  "Add to the code a bar chart of the three rates, with one bar per approach and one panel per rate. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-11-answer
+#| echo: true
+#| fig-alt: "Bar charts in three panels, FDR, FWER, and power, each with a bar for BH, Bonferroni, Holm, and None, in alphabetical order. No correction has the highest FWER, about 0.93, and the highest power, about 0.8. BH has power near 0.58, far above Bonferroni and Holm near 0.1."
+sims |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(study, test, h0)) |>
+  mutate(p = 2 * pt(-abs(t), df = 9)) |>
+  mutate(
+    None = p <= 0.05,
+    Bonferroni = p.adjust(p, method = "bonferroni") <= 0.05,
+    Holm = p.adjust(p, method = "holm") <= 0.05,
+    BH = p.adjust(p, method = "BH") <= 0.05,
+    .by = study
+  ) |>
+  pivot_longer(None:BH, names_to = "method", values_to = "reject") |>
+  summarize(
+    V = sum(reject & h0 == "True"),
+    S = sum(reject & h0 == "False"),
+    .by = c(study, method)
+  ) |>
+  summarize(
+    FWER = mean(V >= 1),
+    FDR = mean(V / pmax(V + S, 1)),
+    power = mean(S / 50),
+    .by = method
+  ) |>
+  pivot_longer(-method, names_to = "rate", values_to = "value") |>
+  ggplot(aes(x = method, y = value)) +
+  geom_col() +
+  facet_wrap(~ rate)
+```
+
+###
+
+The panels and the bars come out in alphabetical order, which hides the story: no correction at one end, then the two FWER methods, then the FDR method. The rates are proportions, which read more easily as percentages.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme. Make the bars horizontal, ordered no correction, Bonferroni, Holm, Benjamini-Hochberg, and spell out each approach's name. Order the panels family-wise error rate, false discovery rate, power, with those names. Show the rates as percentages and add a dashed line at 5%. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulated-tests-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Make the bars horizontal, ordered no correction, Bonferroni, Holm, Benjamini-Hochberg, and spell out each approach's name. Order the panels family-wise error rate, false discovery rate, power, with those names. Show the rates as percentages and add a dashed line at 5%. Add a title, axis labels, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulated-tests-12-answer
+#| echo: true
+#| fig-alt: "Horizontal bar charts in three panels, the family-wise error rate, the false discovery rate, and power, for no correction, Bonferroni, Holm, and Benjamini-Hochberg, with a dashed line at 5%. Bonferroni and Holm keep the family-wise error rate under 5% but have power near 10%, while Benjamini-Hochberg keeps the false discovery rate under 5% with power near 58%."
+sims |>
+  summarize(t = mean(x) / (sd(x) / sqrt(10)), .by = c(study, test, h0)) |>
+  mutate(p = 2 * pt(-abs(t), df = 9)) |>
+  mutate(
+    None = p <= 0.05,
+    Bonferroni = p.adjust(p, method = "bonferroni") <= 0.05,
+    Holm = p.adjust(p, method = "holm") <= 0.05,
+    BH = p.adjust(p, method = "BH") <= 0.05,
+    .by = study
+  ) |>
+  pivot_longer(None:BH, names_to = "method", values_to = "reject") |>
+  summarize(
+    V = sum(reject & h0 == "True"),
+    S = sum(reject & h0 == "False"),
+    .by = c(study, method)
+  ) |>
+  summarize(
+    FWER = mean(V >= 1),
+    FDR = mean(V / pmax(V + S, 1)),
+    power = mean(S / 50),
+    .by = method
+  ) |>
+  pivot_longer(-method, names_to = "rate", values_to = "value") |>
+  mutate(
+    method = factor(
+      method,
+      levels = c("BH", "Holm", "Bonferroni", "None"),
+      labels = c("Benjamini-Hochberg", "Holm", "Bonferroni", "No correction")
+    ),
+    rate = factor(
+      rate,
+      levels = c("FWER", "FDR", "power"),
+      labels = c("Family-wise error rate", "False discovery rate", "Power")
+    )
+  ) |>
+  ggplot(aes(x = value, y = method)) +
+  geom_col() +
+  geom_vline(xintercept = 0.05, linetype = "dashed") +
+  facet_wrap(~ rate) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Error Rates and Power of Four Approaches to 100 Tests",
+    subtitle = "Bonferroni and Holm hold the family-wise error rate under 5%, while Benjamini-Hochberg\nholds the false discovery rate under 5% and finds more than five times as many real effects",
+    x = "Rate across 500 simulated studies",
+    y = NULL,
+    caption = "Source: 500 simulated studies of 100 one-sample t-tests, 50 of them with true nulls"
+  )
+```
+
+###
+
+Which rate to control depends on the cost of a false discovery. A confirmatory study with a handful of hypotheses can afford the FWER, but an exploratory screen of thousands of hypotheses, whose hits will be checked again, is better served by the FDR, as the next topic shows.
+
+### Exercise 13
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Compare error rates on simulated tests
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: simulated-tests-13
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Compare error rates on simulated tests In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Compare error rates on simulated tests
+3fa90b7 Create analysis.qmd
+a12e5c9 Initial commit
+```
+
+###
+
+The simulation kept the 100 tests independent, an assumption Bonferroni and Holm do not need. Benjamini-Hochberg's guarantee needs the p-values to be independent, or close to it.
+
+## Fund managers
+
+`Fund` holds 50 months of returns for 2,000 fund managers. Testing whether each manager's average return differs from zero is 2,000 tests at once, too many for the family-wise error rate.
+
+### Exercise 1
+
+Add a new chunk that prints `Fund` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Fund as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-1-answer
+#| echo: true
+Fund |>
+  as_tibble()
+```
+
+###
+
+Each of the 2,000 columns is a manager and each of the 50 rows is a month, so the managers are the hypotheses, $m = 2{,}000$, and the months are the observations, $n = 50$. The tibble prints only the columns that fit and lists the rest by name below.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Fund`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: fund-managers-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Fund. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A simulated data set containing the returns for 2,000 hedge fund
+     managers.
+
+Source:
+
+     Simulated data.
+```
+
+###
+
+These are not real managers: the book's authors simulated them, so the simulation decided which managers, if any, have a mean return other than zero. The returns are *excess* returns, in percent: a manager who earns 7% in a month when the market earns 5% has an excess return of 2.
+
+### Exercise 3
+
+Replace the code in that chunk so that it reshapes `Fund` into one row per manager per month, with a column naming the manager and a column holding the return. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it reshapes Fund into one row per manager per month, with a column naming the manager and a column holding the return. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-3-answer
+#| echo: true
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return")
+```
+
+###
+
+The wide table has 100,000 returns spread over 2,000 columns, and the long one has the same 100,000 in two. In long form, "one test per manager" becomes one summary per group, which is how the next exercise computes all 2,000 tests at once.
+
+### Exercise 4
+
+Change the code so that it shows, for each manager, the mean and standard deviation of the return, the t-statistic for a mean of zero, and its two-sided p-value from a t-distribution with 49 degrees of freedom. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-4
+#| echo: false
+learnr2::question(
+  "Change the code so that it shows, for each manager, the mean and standard deviation of the return, the t-statistic for a mean of zero, and its two-sided p-value from a t-distribution with 49 degrees of freedom. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-4-answer
+#| echo: true
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(
+    mean = mean(return),
+    sd = sd(return),
+    t = mean / (sd / sqrt(50)),
+    .by = manager
+  ) |>
+  mutate(p = 2 * pt(-abs(t), df = 49))
+```
+
+###
+
+Manager 1 averaged 3.0 points a month above the market, with $T = 2.86$ and $p = 0.00620$, the first row of the chapter's table of five managers. Each row tests $H_{0j}: \mu_j = 0$, that manager $j$'s mean excess return is zero.
+
+### Exercise 5
+
+Change the code so that it keeps only the first five managers and adds their Bonferroni-adjusted and Holm-adjusted p-values. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-5
+#| echo: false
+learnr2::question(
+  "Change the code so that it keeps only the first five managers and adds their Bonferroni-adjusted and Holm-adjusted p-values. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-5-answer
+#| echo: true
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(
+    mean = mean(return),
+    sd = sd(return),
+    t = mean / (sd / sqrt(50)),
+    .by = manager
+  ) |>
+  mutate(p = 2 * pt(-abs(t), df = 49)) |>
+  slice_head(n = 5) |>
+  mutate(
+    bonferroni = p.adjust(p, method = "bonferroni"),
+    holm = p.adjust(p, method = "holm")
+  )
+```
+
+###
+
+At a FWER of 0.05, Bonferroni rejects only Manager 1, since Manager 3's adjusted p-value is 0.0580, but Holm rejects both. Holm compares the second smallest p-value with $\alpha/(m + 1 - 2) = 0.05/4 = 0.0125$, and Manager 3's 0.0116 is below it.
+
+### Exercise 6
+
+Replace the code in that chunk so that it runs a two-sample t-test, assuming equal variances, of whether Manager 1 and Manager 2 have the same mean return. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it runs a two-sample t-test, assuming equal variances, of whether Manager 1 and Manager 2 have the same mean return. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-6-answer
+#| echo: true
+t.test(Fund$Manager1, Fund$Manager2, var.equal = TRUE)
+```
+
+###
+
+A p-value of 0.03239 looks like evidence, but we picked this pair because it had the highest and lowest means of the five, which is like running all $5 \times 4/2 = 10$ pairwise tests and reporting the best. A Bonferroni bar of $0.05/10 = 0.005$ rejects nothing, and Tukey's method, built for exactly these pairwise comparisons, is a little less strict but rejects nothing either, giving this pair an adjusted p-value of 0.186.
+
+### Exercise 7
+
+Replace the code in that chunk so that it finds a re-sampling p-value for the same test. Set the seed to 1. Pool the 100 returns of Managers 1 and 2. Then, 1,000 times, shuffle them, split them into two groups of 50, and compute the same t-statistic. Show the share of shuffled statistics at least as large, in absolute value, as the real one. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it finds a re-sampling p-value for the same test. Set the seed to 1. Pool the 100 returns of Managers 1 and 2. Then, 1,000 times, shuffle them, split them into two groups of 50, and compute the same t-statistic. Show the share of shuffled statistics at least as large, in absolute value, as the real one. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-7-answer
+#| echo: true
+set.seed(1)
+returns <- c(Fund$Manager1, Fund$Manager2)
+t_real <- t.test(returns[1:50], returns[51:100], var.equal = TRUE)$statistic
+t_shuffled <- map_dbl(1:1000, \(b) {
+  shuffled <- sample(returns)
+  t.test(shuffled[1:50], shuffled[51:100], var.equal = TRUE)$statistic
+})
+mean(abs(t_shuffled) >= abs(t_real))
+```
+
+###
+
+If the two managers' returns come from the same distribution, shuffling them changes nothing, so the $B$ shuffled statistics $T^{*1}, \ldots, T^{*B}$ trace out the null distribution and the p-value is $\frac{1}{B}\sum_{b=1}^{B} 1(|T^{*b}| \ge |T|) = 0.027$, near the theoretical 0.0324. The book uses $B = 10{,}000$, and re-sampling earns its cost when samples are small or skewed, but it cannot undo the choice of the pair after seeing the data.
+
+### Exercise 8
+
+Replace the code in that chunk so that it computes the p-value for every manager, as in Exercise 4, and then counts the managers with a p-value of 0.05 or less, with a Bonferroni-adjusted p-value of 0.1 or less, and with a Benjamini-Hochberg-adjusted p-value of 0.1 or less. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it computes the p-value for every manager, as in Exercise 4, and then counts the managers with a p-value of 0.05 or less, with a Bonferroni-adjusted p-value of 0.1 or less, and with a Benjamini-Hochberg-adjusted p-value of 0.1 or less. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-8-answer
+#| echo: true
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(t = mean(return) / (sd(return) / sqrt(50)), .by = manager) |>
+  mutate(p = 2 * pt(-abs(t), df = 49)) |>
+  summarize(
+    raw = sum(p <= 0.05),
+    bonferroni = sum(p.adjust(p, method = "bonferroni") <= 0.1),
+    bh = sum(p.adjust(p, method = "BH") <= 0.1)
+  )
+```
+
+###
+
+Even if no manager had any skill, about $0.05 \times 2{,}000 = 100$ would have p-values below 0.05, so the raw 289 overstates the discoveries, while Bonferroni, needing $p \le 0.1/2{,}000 = 0.00005$, finds none at all. A Benjamini-Hochberg-adjusted p-value, or *q-value*, is the smallest FDR at which a null would be rejected, and 146 managers have one of 0.1 or less.
+
+### Exercise 9
+
+Replace the code in that chunk so that it makes a histogram of the 2,000 p-values, with bars 0.05 wide starting at zero. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: fund-managers-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a histogram of the 2,000 p-values, with bars 0.05 wide starting at zero. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-9-answer
+#| echo: true
+#| fig-alt: "Histogram of 2,000 p-values with bars 0.05 wide. The first bar, from 0 to 0.05, holds 289 managers, and the other nineteen bars are roughly flat, at around 90 each."
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(t = mean(return) / (sd(return) / sqrt(50)), .by = manager) |>
+  mutate(p = 2 * pt(-abs(t), df = 49)) |>
+  ggplot(aes(x = p)) +
+  geom_histogram(binwidth = 0.05, boundary = 0)
+```
+
+###
+
+This is the two panels of the simulated topic's histogram added together: a flat floor of true nulls with a spike of false ones near zero. A floor of about 90 per bar, over 20 bars, suggests about 1,800 true nulls, so about 200 managers have a mean return that is not zero.
+
+### Exercise 10
+
+Replace the code in that chunk so that it counts the managers with a Benjamini-Hochberg-adjusted p-value of 0.1 or less, split by whether their mean return is above zero. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the managers with a Benjamini-Hochberg-adjusted p-value of 0.1 or less, split by whether their mean return is above zero. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-10-answer
+#| echo: true
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(
+    mean = mean(return),
+    t = mean / (sd(return) / sqrt(50)),
+    .by = manager
+  ) |>
+  mutate(p = 2 * pt(-abs(t), df = 49)) |>
+  filter(p.adjust(p, method = "BH") <= 0.1) |>
+  count(mean > 0)
+```
+
+###
+
+Only 72 of the 146 discoveries beat the market, and 74 trailed it. A two-sided test rejects $\mu_j = 0$ in either direction, so "146 managers have a mean excess return other than zero" is the honest summary, and finding the managers who beat the market would take a one-sided test.
+
+### Exercise 11
+
+Replace the code in that chunk so that it makes a scatter plot of each manager's t-statistic against the manager's number, from 1 to 2,000, with partly transparent points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: fund-managers-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes a scatter plot of each manager's t-statistic against the manager's number, from 1 to 2,000, with partly transparent points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-11-answer
+#| echo: true
+#| fig-alt: "Scatterplot of t-statistic, from about -4 to 4, against manager number, from 1 to 2,000. For managers 1 to about 200, the points sit mostly above 2 or below -2, leaving a gap around zero. For the other managers, the points form a band centered on zero, mostly between -2 and 2."
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(t = mean(return) / (sd(return) / sqrt(50)), .by = manager) |>
+  mutate(number = parse_number(manager)) |>
+  ggplot(aes(x = number, y = t)) +
+  geom_point(alpha = 0.3)
+```
+
+###
+
+The first 200 or so managers look different from the rest: their t-statistics sit mostly beyond $\pm 2$, on both sides, with almost none near zero. The simulation seems to have given those managers nonzero means, half positive and half negative, and everyone after them a mean of zero.
+
+### Exercise 12
+
+Replace the code in that chunk so that, for managers 1 to 200 and for managers 201 to 2,000, it shows the number of managers, the number with a p-value of 0.05 or less, and the number with a Benjamini-Hochberg-adjusted p-value of 0.1 or less, adjusting across all 2,000. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fund-managers-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for managers 1 to 200 and for managers 201 to 2,000, it shows the number of managers, the number with a p-value of 0.05 or less, and the number with a Benjamini-Hochberg-adjusted p-value of 0.1 or less, adjusting across all 2,000. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-12-answer
+#| echo: true
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(t = mean(return) / (sd(return) / sqrt(50)), .by = manager) |>
+  mutate(
+    p = 2 * pt(-abs(t), df = 49),
+    bh = p.adjust(p, method = "BH"),
+    first_200 = parse_number(manager) <= 200
+  ) |>
+  summarize(
+    managers = n(),
+    raw = sum(p <= 0.05),
+    discoveries = sum(bh <= 0.1),
+    .by = first_200
+  )
+```
+
+###
+
+Among managers 201 to 2,000, 92 of 1,800, or 5.1%, have p-values below 0.05, just what true nulls produce, while 197 of the first 200 do. If those 1,800 are true nulls, then 17 of the 146 discoveries, 11.6%, are false, close to the 10% that Benjamini-Hochberg promises on average.
+
+### Exercise 13
+
+Replace the code in that chunk so that it makes the scatter plot from Exercise 11 again, with points colored by whether the manager is a Benjamini-Hochberg discovery at 0.1. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: fund-managers-13
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes the scatter plot from Exercise 11 again, with points colored by whether the manager is a Benjamini-Hochberg discovery at 0.1. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-13-answer
+#| echo: true
+#| fig-alt: "Scatterplot of t-statistic against manager number, with points colored TRUE or FALSE for being a Benjamini-Hochberg discovery. TRUE points have t-statistics above about 2.8 or below about -2.8, and most of them are among the first 200 managers."
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(t = mean(return) / (sd(return) / sqrt(50)), .by = manager) |>
+  mutate(
+    p = 2 * pt(-abs(t), df = 49),
+    discovery = p.adjust(p, method = "BH") <= 0.1,
+    number = parse_number(manager)
+  ) |>
+  ggplot(aes(x = number, y = t, color = discovery)) +
+  geom_point(alpha = 0.3)
+```
+
+###
+
+Every discovery has $|T|$ above about 2.8, a cut-off that Benjamini-Hochberg chose by looking at all 2,000 p-values, so 71 of the first 200 managers are missed, 68 of them with p-values below 0.05. A legend reading TRUE and FALSE, and a t-statistic with no explanation, will mean little to a reader.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Label the colors as discoveries and other managers, and add a dashed vertical line between managers 200 and 201. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: fund-managers-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Label the colors as discoveries and other managers, and add a dashed vertical line between managers 200 and 201. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fund-managers-14-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the t-statistic for each manager's mean excess return against manager number, from 1 to 2,000, with Benjamini-Hochberg discoveries in a second color and a dashed line between managers 200 and 201. Most discoveries are among the first 200 managers, and they fall about equally above and below zero."
+Fund |>
+  pivot_longer(everything(), names_to = "manager", values_to = "return") |>
+  summarize(t = mean(return) / (sd(return) / sqrt(50)), .by = manager) |>
+  mutate(
+    p = 2 * pt(-abs(t), df = 49),
+    discovery = if_else(
+      p.adjust(p, method = "BH") <= 0.1, "Discovery", "Other manager"
+    ),
+    number = parse_number(manager)
+  ) |>
+  ggplot(aes(x = number, y = t, color = discovery)) +
+  geom_point(alpha = 0.3) +
+  geom_vline(xintercept = 200.5, linetype = "dashed") +
+  scale_x_continuous(labels = scales::label_comma()) +
+  theme_minimal() +
+  labs(
+    title = "Test Statistics for 2,000 Fund Managers' Mean Excess Returns",
+    subtitle = "At a false discovery rate of 10%, 129 of the 146 discoveries are among the first\n200 managers, and about half of all discoveries trailed the market",
+    x = "Manager number",
+    y = "t-statistic",
+    color = "Benjamini-Hochberg, q = 0.1",
+    caption = "Source: ISLR2 Fund data, simulated monthly excess returns over 50 months"
+  )
+```
+
+###
+
+With real managers no plot would show where skill ends, so the 11.6% false discovery proportion found here could never be checked. That is the point of the FDR: on any one dataset the proportion may be above or below $q$, but over many datasets it averages at most $q$.
+
+## Summary
+
+This tutorial covered Chapter 13, "Multiple Testing," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned why running many hypothesis tests at once produces false discoveries, how the Bonferroni and Holm procedures control the family-wise error rate, how the Benjamini-Hochberg procedure controls the false discovery rate instead, and how re-sampling can stand in for a theoretical null distribution, using simulated studies in which we know the truth and the monthly returns of 2,000 fund managers.
+
+For the procedure behind the false discovery rate, read [Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x), the paper that introduced it. For every correction R offers, and the papers behind each, read the help page for [`p.adjust()`](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/multiple-testing/blob/main/analysis.qmd
+```
+
+###
+
+The false discovery rate dates from the mid-1990s and spread in the early 2000s, when genomics began testing thousands of genes at a time. Today almost every field collects data first and asks questions later, which is the setting the FDR was built for.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/multiple-testing/
+```
+
+###
+
+Every adjustment in this tutorial assumes that all the tests run are the ones adjusted for. Picking the 10 best managers out of 2,000 and then correcting only for those 10 makes the correction meaningless, the same trap as testing Managers 1 and 2 after seeing their means.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "multiple-testing")
+```

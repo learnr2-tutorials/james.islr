@@ -1,5 +1,9 @@
 # james.islr (development version)
 
+* Added the tutorial for Chapter 13, *Multiple Testing* (`multiple-testing`),
+  which completes the package: one tutorial for each of the book's 13
+  chapters.
+
 * Added the tutorial for Chapter 10, *Deep Learning* (`deep-learning`).
 
 * Added the tutorial for Chapter 4, *Classification* (`classification`).

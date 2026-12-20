@@ -30,6 +30,7 @@ AI, and submit evidence of each step.
 \item \strong{Deep Learning} (deep-learning): Chapter 10 --- single-layer neural networks, cross-entropy, weight decay, autoregression and nonlinear autoregression, with CNNs, RNNs and document classification described
 \item \strong{Survival Analysis and Censored Data} (survival-analysis): Chapter 11 --- censoring, Kaplan-Meier curves, the log-rank test, Cox proportional hazards, concordance
 \item \strong{Unsupervised Learning} (unsupervised-learning): Chapter 12 --- principal components analysis, scaling, proportion of variance explained, matrix completion, hierarchical clustering and linkage, K-means clustering
+\item \strong{Multiple Testing} (multiple-testing): Chapter 13 --- Type I and II errors, family-wise error rate, Bonferroni and Holm, false discovery rate and Benjamini-Hochberg, re-sampling p-values
 }
 }
 
