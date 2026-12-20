@@ -132,6 +132,11 @@ Each chapter's tutorial:
   dataset stored as a list (`Khan`) is turned into tibbles there too.
 - **KNN.** `class::knn()` breaks ties, and near-ties, at random, so every KNN chunk
   sets `set.seed(1)` and uses odd K; the prompt says why.
+- **Load MASS before the tidyverse**, so that dplyr's `select()` is not hidden; a
+  drop says why.
+- **Models with many coefficients** (a Poisson model with month and hour terms)
+  may leave out `conf.int = TRUE`, whose profile intervals are slow; the prompt
+  says why.
 
 ## Discoveries already made
 
@@ -196,6 +201,14 @@ tutorial's findings when it is pushed.
   predictors but the one-standard-error rule picks Hits and CRBI; ridge, lasso,
   PCR and PLS reach almost the same minimum error; the lasso at the
   one-standard-error λ keeps 6 of 19 predictors, led by career RBIs.
+- **Chapter 4.** Default: students look riskier only because they carry larger
+  balances (the sign flips with balance in the model); logistic regression, LDA,
+  QDA and naive Bayes flag different customers at 50% but trace nearly the same
+  ROC curve (AUC 0.945 to 0.950). Bikeshare: the data cover 2011 only; no hour has
+  zero riders; the linear model predicts negative riders in 9.6% of hours; the
+  additive Poisson model gives days off the same rush-hour peaks as working days,
+  and an hour-by-working-day interaction more than halves its deviance. Weekly is
+  unused.
 
 ## Departures from the guide
 

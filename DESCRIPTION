@@ -36,6 +36,7 @@ Suggests:
     ISLR2,
     knitr,
     leaps,
+    MASS,
     pls,
     quarto,
     randomForest,

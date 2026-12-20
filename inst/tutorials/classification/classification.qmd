@@ -1,0 +1,1116 @@
+---
+title: "Classification"
+subtitle: "Logistic regression, discriminant analysis, naive Bayes, confusion matrices and ROC curves, and Poisson regression, with credit card defaults and bike rentals."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 4
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(MASS)
+library(e1071)
+library(tidyverse)
+library(ISLR2)
+library(broom)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 4, "Classification," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You will learn how logistic regression, linear and quadratic discriminant analysis, and naive Bayes estimate the probability that an observation falls in each class, how a confusion matrix and an ROC curve judge a classifier, and how Poisson regression models counts, using simulated credit card defaults and a year of hourly bike rentals in Washington, DC.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `classification`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Classification"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named classification. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Classification\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Classification predicts a *qualitative* response, a category such as default or no default. Coding the categories as numbers and running linear regression goes wrong twice: with three or more classes the numbers invent an order, and even with two, fitted values can fall below 0 or above 1.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[MASS](https://cran.r-project.org/package=MASS)** and **[e1071](https://cran.r-project.org/package=e1071)** first, and then the **[tidyverse](https://www.tidyverse.org/)**, **[ISLR2](https://cran.r-project.org/package=ISLR2)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads MASS and e1071 first, and then the tidyverse, ISLR2, and broom, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(MASS)
+library(e1071)
+library(tidyverse)
+library(ISLR2)
+library(broom)
+```
+
+###
+
+**MASS** fits linear and quadratic discriminant analysis, **e1071** fits naive Bayes, and **broom** turns fitted models into tibbles. **MASS** has its own `select()`, which would hide the **dplyr** version if **MASS** were loaded last, so the order of these lines matters.
+
+## Credit card default
+
+`Default` records 10,000 credit card customers and whether each one defaulted. We estimate each customer's probability of default from their balance, income, and student status, and then decide whom to flag.
+
+### Exercise 1
+
+Add a chunk that prints `Default` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-1
+#| echo: false
+learnr2::question(
+  "Add a chunk that prints Default as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-1-answer
+#| echo: true
+Default |>
+  as_tibble()
+```
+
+###
+
+Each row is one customer, and the output, `default`, takes one of $K = 2$ classes, No or Yes. Most of the chapter's classifiers first estimate the probability of each class, $\Pr(Y = k \mid X = x)$, and only then assign a label.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Default`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: credit-card-default-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Default. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     A simulated data set containing information on ten thousand
+     customers. The aim here is to predict which customers will default
+     on their credit card debt.
+
+Source:
+
+     Simulated data
+```
+
+###
+
+No real customer is in these data, and the chapter says it chose an example in which balance predicts default more strongly than it would in practice. The page gives no units: `balance` is the dollars still owed after the monthly payment, and `income` is annual income in dollars.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the customers in each class of `default`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the customers in each class of default. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-3-answer
+#| echo: true
+Default |>
+  count(default)
+```
+
+###
+
+Only 333 customers, 3.33%, defaulted. A *null classifier* that predicts No for every customer is wrong just 3.33% of the time, so an error rate that sounds low can still belong to a useless model.
+
+### Exercise 4
+
+Replace the code in that chunk so that it fits a logistic regression of `default` on `balance` and shows a table of its coefficients with 95% confidence intervals, leaving out the test statistic. Round to 5 decimal places, except the p-value, which gets 3. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a logistic regression of default on balance and shows a table of its coefficients with 95% confidence intervals, leaving out the test statistic. Round to 5 decimal places, except the p-value, which gets 3. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-4-answer
+#| echo: true
+glm(default ~ balance, family = binomial, data = Default) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 5, 5, 3, 5, 5))
+```
+
+###
+
+Logistic regression makes the log odds a straight line in the predictor, $\log\left(\frac{p(X)}{1 - p(X)}\right) = \beta_0 + \beta_1 X$, and picks $\hat{\beta}_0$ and $\hat{\beta}_1$ by *maximum likelihood* rather than least squares. Here $\hat{\beta}_1 = 0.00550$, so each extra \$100 of balance multiplies the odds of default by $e^{0.550} = 1.73$.
+
+### Exercise 5
+
+Replace the code in that chunk so that it makes the same table for a logistic regression of `default` on `student` alone, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes the same table for a logistic regression of default on student alone, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-5-answer
+#| echo: true
+glm(default ~ student, family = binomial, data = Default) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 3, 3, 3, 3, 3))
+```
+
+###
+
+`student` enters the model as a dummy variable, 1 for a student and 0 otherwise. Putting the estimates into $p(X) = \frac{e^{\beta_0 + \beta_1 X}}{1 + e^{\beta_0 + \beta_1 X}}$ gives a student a 4.3% chance of default, against 2.9% for everyone else, so on their own, students look riskier.
+
+### Exercise 6
+
+Replace the code in that chunk so that it makes the same table for a logistic regression of `default` on `balance`, `income`, and `student` together, with `income` in thousands of dollars, rounded to 5 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it makes the same table for a logistic regression of default on balance, income, and student together, with income in thousands of dollars, rounded to 5 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-6-answer
+#| echo: true
+Default |>
+  mutate(income = income / 1000) |>
+  glm(default ~ balance + income + student, family = binomial, data = _) |>
+  tidy(conf.int = TRUE) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 5, 5, 3, 5, 5))
+```
+
+###
+
+The student coefficient has turned negative, $-0.64678$: of two customers with the same balance and income, the student is the less likely to default. Income adds little once balance is known, since its interval, $-0.01305$ to $0.01912$ per \$1,000, includes zero.
+
+### Exercise 7
+
+Replace the code in that chunk so that it shows the average `balance`, the share of customers who defaulted, and the number of customers, for students and non-students. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the average balance, the share of customers who defaulted, and the number of customers, for students and non-students. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-7-answer
+#| echo: true
+Default |>
+  summarize(
+    mean_balance = mean(balance),
+    default_rate = mean(default == "Yes"),
+    n = n(),
+    .by = student
+  )
+```
+
+###
+
+Students owe \$988 on average, against \$772 for everyone else, and larger balances go with default. Student status looks risky on its own only because it travels with balance, which is *confounding*, and a reason to distrust any model with a single predictor when others are related to it.
+
+### Exercise 8
+
+Start a new chunk. In it, fit four classifiers, each predicting `default` from `balance` and `student`: logistic regression, linear discriminant analysis (LDA), quadratic discriminant analysis (QDA), and naive Bayes. Save a tibble, `default_probs`, with one row per customer per method, holding that method's estimated probability of default, and print it. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-8
+#| echo: false
+learnr2::question(
+  "Start a new chunk. In it, fit four classifiers, each predicting default from balance and student: logistic regression, linear discriminant analysis (LDA), quadratic discriminant analysis (QDA), and naive Bayes. Save a tibble, default_probs, with one row per customer per method, holding that method's estimated probability of default, and print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-8-answer
+#| echo: true
+default_probs <- Default |>
+  mutate(
+    Logistic = predict(
+      glm(default ~ balance + student, family = binomial, data = Default),
+      type = "response"
+    ),
+    LDA = predict(lda(default ~ balance + student, data = Default))$posterior[, "Yes"],
+    QDA = predict(qda(default ~ balance + student, data = Default))$posterior[, "Yes"],
+    `Naive Bayes` = predict(
+      naiveBayes(default ~ balance + student, data = Default),
+      Default,
+      type = "raw"
+    )[, "Yes"]
+  ) |>
+  pivot_longer(Logistic:`Naive Bayes`, names_to = "method", values_to = "prob")
+
+default_probs
+```
+
+###
+
+LDA, QDA, and naive Bayes model $f_k(x)$, the distribution of the predictors within class $k$, and turn it around with Bayes' theorem, $\Pr(Y = k \mid X = x) = \frac{\pi_k f_k(x)}{\sum_{l=1}^{K} \pi_l f_l(x)}$, where $\pi_k$ is the share of class $k$, here 0.9667 and 0.0333. For the first customer, the four methods give probabilities from 0.000475 to 0.00313, different numbers that agree the risk is tiny.
+
+### Exercise 9
+
+Start a new chunk below that one. In it, show a confusion matrix for LDA: the number of customers in each combination of predicted class and true class, predicting Yes when the probability of default is above 50%, with one row per predicted class and one column per true class. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-9
+#| echo: false
+learnr2::question(
+  "Start a new chunk below that one. In it, show a confusion matrix for LDA: the number of customers in each combination of predicted class and true class, predicting Yes when the probability of default is above 50%, with one row per predicted class and one column per true class. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-9-answer
+#| echo: true
+default_probs |>
+  filter(method == "LDA") |>
+  count(predicted = if_else(prob > 0.5, "Yes", "No"), default) |>
+  pivot_wider(names_from = default, values_from = n)
+```
+
+###
+
+LDA flags 104 customers, 81 of whom defaulted, for an error rate of 275 in 10,000, 2.75%, barely below the null classifier's 3.33%. It misses 252 of the 333 defaulters: its *sensitivity*, the share of defaulters caught, is 24.3%, while its *specificity*, the share of non-defaulters left alone, is 99.8%.
+
+### Exercise 10
+
+Change the threshold from 50% to 20%. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-10
+#| echo: false
+learnr2::question(
+  "Change the threshold from 50% to 20%. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-10-answer
+#| echo: true
+default_probs |>
+  filter(method == "LDA") |>
+  count(predicted = if_else(prob > 0.2, "Yes", "No"), default) |>
+  pivot_wider(names_from = default, values_from = n)
+```
+
+###
+
+A 50% threshold copies the *Bayes classifier*, which keeps the total number of errors as low as possible without caring which kind they are. At 20%, LDA misses 138 defaulters instead of 252 and pays with 235 false alarms, raising the error rate to 3.73%, a trade that a lender worried about losses may well accept.
+
+### Exercise 11
+
+Replace the code in that chunk so that, for each of the four methods, with a threshold of 50%, it shows the number of defaulters caught, the number of non-defaulters flagged, and the overall error rate. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for each of the four methods, with a threshold of 50%, it shows the number of defaulters caught, the number of non-defaulters flagged, and the overall error rate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-11-answer
+#| echo: true
+default_probs |>
+  summarize(
+    caught = sum(prob > 0.5 & default == "Yes"),
+    false_alarms = sum(prob > 0.5 & default == "No"),
+    error_rate = mean((prob > 0.5) != (default == "Yes")),
+    .by = method
+  )
+```
+
+###
+
+At 50%, logistic regression catches the most defaulters, 105, and LDA the fewest, 81, yet every error rate lies between 2.67% and 2.90%. A method that flags more customers at one threshold may just produce larger probabilities, without ranking customers any better.
+
+### Exercise 12
+
+Replace the code in that chunk so that, for each method, it computes the share of all pairs of one defaulter and one non-defaulter in which the defaulter has the higher probability of default. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credit-card-default-12
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, for each method, it computes the share of all pairs of one defaulter and one non-defaulter in which the defaulter has the higher probability of default. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-12-answer
+#| echo: true
+default_probs |>
+  summarize(
+    auc = mean(outer(prob[default == "Yes"], prob[default == "No"], ">")),
+    .by = method
+  )
+```
+
+###
+
+That share is the *area under the ROC curve*, or AUC: 0.950 for logistic regression, LDA, and QDA, and 0.945 for naive Bayes. A classifier that ranks customers at random scores 0.5 and a perfect one scores 1, so the four methods rank customers almost equally well.
+
+### Exercise 13
+
+Replace the code in that chunk so that it plots, for each method, the share of defaulters caught against the share of non-defaulters flagged, as the threshold falls from the highest probability to the lowest, with one line per method. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credit-card-default-13
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots, for each method, the share of defaulters caught against the share of non-defaulters flagged, as the threshold falls from the highest probability to the lowest, with one line per method. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-13-answer
+#| echo: true
+#| fig-alt: "Line chart of the share of defaulters caught, on the y-axis, against the share of non-defaulters flagged, on the x-axis, both from 0 to 1, with one colored line for each of four methods. All four lines rise steeply to above 0.8 before the x-axis reaches 0.1 and then bend toward the top right corner, almost on top of each other."
+default_probs |>
+  arrange(desc(prob)) |>
+  mutate(
+    caught = cumsum(default == "Yes") / sum(default == "Yes"),
+    flagged = cumsum(default == "No") / sum(default == "No"),
+    .by = method
+  ) |>
+  ggplot(aes(x = flagged, y = caught, color = method)) +
+  geom_line()
+```
+
+###
+
+This is an *ROC curve*: each point is one threshold, with the *true positive rate* (the sensitivity) on the y-axis and the *false positive rate* (one minus the specificity) on the x-axis. The ideal curve hugs the top left corner, and here, by the time each method flags 10% of non-defaulters, it has caught 83% to 84% of the defaulters.
+
+### Exercise 14
+
+Improve the plot. Give it a minimal theme. Show both axes as percentages, and add a dashed diagonal line for a classifier that guesses at random. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credit-card-default-14
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Show both axes as percentages, and add a dashed diagonal line for a classifier that guesses at random. Add a title, axis labels, a legend title, and a caption naming the source. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credit-card-default-14-answer
+#| echo: true
+#| fig-alt: "ROC curves of the percentage of defaulters caught against the percentage of non-defaulters flagged, from 0% to 100%, for logistic regression, LDA, QDA, and naive Bayes, with a dashed diagonal for random guessing. The four curves lie almost on top of each other, far above the diagonal, rising above 80% caught before 10% of non-defaulters are flagged."
+default_probs |>
+  arrange(desc(prob)) |>
+  mutate(
+    caught = cumsum(default == "Yes") / sum(default == "Yes"),
+    flagged = cumsum(default == "No") / sum(default == "No"),
+    .by = method
+  ) |>
+  ggplot(aes(x = flagged, y = caught, color = method)) +
+  geom_line() +
+  geom_abline(linetype = "dashed") +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "ROC Curves for Four Classifiers of Credit Card Default",
+    subtitle = "Logistic regression, LDA, QDA, and naive Bayes trace nearly the same curve,\nwith areas under the curve from 0.945 to 0.950",
+    x = "Non-defaulters flagged (false positive rate)",
+    y = "Defaulters caught (true positive rate)",
+    color = "Method",
+    caption = "Source: ISLR2 Default data (simulated), 10,000 customers"
+  )
+```
+
+###
+
+The four methods flag different customers at any one threshold, but they rank customers almost identically, so with $n = 10{,}000$ and only $p = 2$ predictors, the choice of threshold matters far more than the choice of method. Every rate here is a training rate, measured on the customers the models were fit to, and rates on new customers would likely be somewhat worse.
+
+### Exercise 15
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Compare classifiers on Default
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: credit-card-default-15
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Compare classifiers on Default In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c41d2e (HEAD -> main, origin/main) Compare classifiers on Default
+3fa07b9 Create analysis.qmd
+1d5e6a0 Initial commit
+```
+
+###
+
+LDA assumes that, within each class, the predictors follow a multivariate normal distribution with their own mean vector $\mu_k$ and a covariance matrix $\boldsymbol{\Sigma}$ shared by every class, which makes its decision boundary linear in $x$. QDA gives each class its own $\boldsymbol{\Sigma}_k$, and naive Bayes ignores covariance by treating the predictors as independent within each class, so which one wins depends on how the classes really differ and on how much data there is.
+
+## Bike sharing
+
+`Bikeshare` counts the bikes rented from Washington, DC's Capital Bikeshare in each hour of a year. A count is neither a category nor an ordinary number, and the chapter ends by modeling it with Poisson regression.
+
+### Exercise 1
+
+Add a new chunk that prints `Bikeshare` as a tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk that prints Bikeshare as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-1-answer
+#| echo: true
+Bikeshare |>
+  as_tibble()
+```
+
+###
+
+Each row is one hour, and `bikers`, the output, is the number of bikes rented in it: a whole number that cannot be negative. The book treats `mnth`, `hr`, and `weathersit` as categories, which is why `hr` is stored as a factor rather than a number.
+
+### Exercise 2
+
+In the R Terminal, run `?ISLR2::Bikeshare`. Copy and paste the Description and the Source sections.
+
+```{r}
+#| label: bike-sharing-2
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?ISLR2::Bikeshare. Copy and paste the Description and the Source sections.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     This data set contains the hourly and daily count of rental bikes
+     between years 2011 and 2012 in Capital bikeshare system, along
+     with weather and seasonal information.
+
+Source:
+
+     The UCI Machine Learning Repository
+     <https://archive.ics.uci.edu/ml/datasets/bike+sharing+dataset>
+```
+
+###
+
+Despite "2011 and 2012," `day` runs only from 1 to 365, and day 1 is a Saturday, as January 1, 2011, was, so these are the hours of 2011 alone. A year has 8,760 hours, so 115 are missing, and the [UCI page](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset) holds the 2012 data that **ISLR2** left out.
+
+### Exercise 3
+
+Replace the code in that chunk so that it counts the hours in which `casual` plus `registered` equals `bikers`, and the hours in which it does not. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the hours in which casual plus registered equals bikers, and the hours in which it does not. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-3-answer
+#| echo: true
+Bikeshare |>
+  count(casual + registered == bikers)
+```
+
+###
+
+`casual` and `registered` split each hour's riders into casual users and members, so they add up to `bikers` in all 8,645 hours. They are the output in disguise, a case of *leakage*, and must stay out of any model that predicts `bikers`.
+
+### Exercise 4
+
+Replace the code in that chunk so that it shows summary statistics for `bikers`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows summary statistics for bikers. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-4-answer
+#| echo: true
+Bikeshare |>
+  select(bikers) |>
+  summary()
+```
+
+###
+
+The quietest hour had 1 rider and the busiest 651, with a median of 109. No hour has zero riders, which is odd for 4 AM on a January night, and a clue about which hours are missing.
+
+### Exercise 5
+
+Replace the code in that chunk so that it counts the rows for each value of `hr`, fewest first. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it counts the rows for each value of hr, fewest first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-5-answer
+#| echo: true
+Bikeshare |>
+  count(hr) |>
+  arrange(n)
+```
+
+###
+
+Hour 4 appears on only 337 days and hour 3 on 342, while hours 16 and 17 appear on all 365. The missing hours cluster before dawn, so hours with no riders were most likely dropped, and any model fit to these data describes only hours with at least one rider.
+
+### Exercise 6
+
+Replace the code in that chunk so that it shows the mean and the variance of `bikers` at each hour of the day. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the mean and the variance of bikers at each hour of the day. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-6-answer
+#| echo: true
+Bikeshare |>
+  summarize(mean = mean(bikers), variance = var(bikers), .by = hr)
+```
+
+###
+
+At 4 AM the mean is 5.4 riders and the variance 11.6, while at 5 PM the mean is 349.7 and the variance 27,999.6: the spread grows with the mean. Linear regression assumes the same error variance in every hour, so these data break one of its assumptions, a pattern called *heteroscedasticity*.
+
+### Exercise 7
+
+Replace the code in that chunk so that it fits a linear regression of `bikers` on `mnth`, `hr`, `workingday`, `temp`, and `weathersit`, the chapter's model, and shows a table of its coefficients with 95% confidence intervals, leaving out the test statistic and every month and hour term. Round to 1 decimal place, except the p-value, which gets 3. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-7
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a linear regression of bikers on mnth, hr, workingday, temp, and weathersit, the chapter's model, and shows a table of its coefficients with 95% confidence intervals, leaving out the test statistic and every month and hour term. Round to 1 decimal place, except the p-value, which gets 3. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-7-answer
+#| echo: true
+lm(bikers ~ mnth + hr + workingday + temp + weathersit, data = Bikeshare) |>
+  tidy(conf.int = TRUE) |>
+  filter(!str_starts(term, "mnth|hr")) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 1, 1, 3, 1, 1))
+```
+
+###
+
+Compared with a clear hour, a misty one has 12.9 fewer riders on average, and one with light rain or snow 66.5 fewer, holding month, hour, working day, and temperature fixed. Heavy rain or snow fell in a single hour, hence its standard error of 76.7, and the intercept differs from the book's because the book measures months and hours from their averages rather than from January and midnight.
+
+### Exercise 8
+
+Replace the code in that chunk so that it shows the share, and the number, of hours for which this linear model predicts fewer than zero riders. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it shows the share, and the number, of hours for which this linear model predicts fewer than zero riders. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-8-answer
+#| echo: true
+lm(bikers ~ mnth + hr + workingday + temp + weathersit, data = Bikeshare) |>
+  augment() |>
+  summarize(share = mean(.fitted < 0), hours = sum(.fitted < 0))
+```
+
+###
+
+The linear model predicts a negative number of riders in 833 hours, 9.6% of the data, 766 of them between midnight and 6 AM. A straight line has no floor, the same flaw that gave negative probabilities when linear regression was used for classification.
+
+### Exercise 9
+
+Replace the code in that chunk so that it fits a Poisson regression with the same predictors and makes the same table, rounded to 4 decimal places. Leave out the confidence intervals this time: for a model with 40 coefficients and 8,645 rows, they take several seconds to compute. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bike-sharing-9
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it fits a Poisson regression with the same predictors and makes the same table, rounded to 4 decimal places. Leave out the confidence intervals this time: for a model with 40 coefficients and 8,645 rows, they take several seconds to compute. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-9-answer
+#| echo: true
+glm(
+  bikers ~ mnth + hr + workingday + temp + weathersit,
+  family = poisson,
+  data = Bikeshare
+) |>
+  tidy() |>
+  filter(!str_starts(term, "mnth|hr")) |>
+  select(-statistic) |>
+  knitr::kable(digits = c(0, 4, 4, 3))
+```
+
+###
+
+Poisson regression models the log of the expected count, $\log(\lambda(X_1, \ldots, X_p)) = \beta_0 + \beta_1 X_1 + \cdots + \beta_p X_p$, so each coefficient multiplies the expected count by $e^{\beta_j}$: a misty hour has $e^{-0.0752} = 0.928$ times as many riders as a clear one. The model also assumes $\lambda = E(Y) = \text{Var}(Y)$, yet at 5 PM the variance was 80 times the mean, so these standard errors are too small, a problem called *overdispersion*.
+
+### Exercise 10
+
+Replace the code in that chunk so that it plots the average number of riders at each hour of the day, with one line for working days and one for other days. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bike-sharing-10
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it plots the average number of riders at each hour of the day, with one line for working days and one for other days. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-10-answer
+#| echo: true
+#| fig-alt: "Line chart of average riders, on the y-axis, by hour from 0 to 23, on the x-axis, with one line for working days (workingday 1) and one for other days (workingday 0). The working-day line has sharp peaks near 350 at hour 8 and near 400 at hour 17, while the other line rises smoothly to a broad hump near 280 from hours 12 to 16."
+Bikeshare |>
+  summarize(riders = mean(bikers), .by = c(workingday, hr)) |>
+  ggplot(aes(x = hr, y = riders, color = factor(workingday), group = workingday)) +
+  geom_line()
+```
+
+###
+
+On working days, riding peaks at 8 AM, with 350 riders on average, and at 5 PM, with 395: the commute. On other days there are no peaks, just a broad midday hump, with 286 riders at 1 PM against 76 at 8 AM.
+
+### Exercise 11
+
+Add the Poisson model's predictions to the plot: for each hour, the average of its fitted values, as dashed lines, again one for working days and one for other days. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bike-sharing-11
+#| echo: false
+learnr2::question(
+  "Add the Poisson model's predictions to the plot: for each hour, the average of its fitted values, as dashed lines, again one for working days and one for other days. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-11-answer
+#| echo: true
+#| fig-alt: "The same line chart of average riders by hour for working days and other days, with two dashed lines added for the Poisson model. Both dashed lines have the same shape, with peaks near 260 at hour 8 and near 350 at hour 17, so the dashed line for other days sits far above the solid line at 8 AM and below it at midday."
+glm(
+  bikers ~ mnth + hr + workingday + temp + weathersit,
+  family = poisson,
+  data = Bikeshare
+) |>
+  augment(type.predict = "response") |>
+  summarize(
+    observed = mean(bikers),
+    poisson = mean(.fitted),
+    .by = c(workingday, hr)
+  ) |>
+  ggplot(aes(x = hr, color = factor(workingday), group = workingday)) +
+  geom_line(aes(y = observed)) +
+  geom_line(aes(y = poisson), linetype = "dashed")
+```
+
+###
+
+The two dashed lines have the same shape, because the model adds one `workingday` effect, a factor of $e^{0.0147} = 1.015$, to every hour alike. So it predicts 261 riders at 8 AM on days off, when 76 actually ride, and its tiny `workingday` coefficient hides that working days change when people ride, not how many.
+
+### Exercise 12
+
+Improve the plot. Give it a minimal theme. Label the lines "Working day" and "Weekend or holiday" rather than 1 and 0. Add a title, axis labels, and a caption that names the source and says which lines are observed and which are predicted. Add a subtitle which states the main thing you learn from the plot. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bike-sharing-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Give it a minimal theme. Label the lines \"Working day\" and \"Weekend or holiday\" rather than 1 and 0. Add a title, axis labels, and a caption that names the source and says which lines are observed and which are predicted. Add a subtitle which states the main thing you learn from the plot. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bike-sharing-12-answer
+#| echo: true
+#| fig-alt: "Line chart of average riders per hour, by hour of the day from 0 to 23, for working days and for weekends or holidays, with solid lines for observed averages and dashed lines for the Poisson model. The model gives both kinds of day the same morning and evening rush-hour peaks, but on weekends and holidays the observed riders rise to a midday hump instead, with no peaks."
+glm(
+  bikers ~ mnth + hr + workingday + temp + weathersit,
+  family = poisson,
+  data = Bikeshare
+) |>
+  augment(type.predict = "response") |>
+  mutate(day = if_else(workingday == 1, "Working day", "Weekend or holiday")) |>
+  summarize(
+    observed = mean(bikers),
+    poisson = mean(.fitted),
+    .by = c(day, hr)
+  ) |>
+  ggplot(aes(x = hr, color = day, group = day)) +
+  geom_line(aes(y = observed)) +
+  geom_line(aes(y = poisson), linetype = "dashed") +
+  theme_minimal() +
+  labs(
+    title = "Riders per Hour on Capital Bikeshare, Observed and Predicted, 2011",
+    subtitle = "The Poisson model gives days off the same rush-hour peaks as working days,\nbut on days off people ride at midday instead",
+    x = "Hour of the day",
+    y = "Average riders per hour",
+    color = NULL,
+    caption = "Solid lines: observed averages. Dashed lines: Poisson regression.\nSource: ISLR2 Bikeshare data, from the UCI Machine Learning Repository"
+  )
+```
+
+###
+
+Letting the hourly pattern differ between the two kinds of day, an interaction between `hr` and `workingday`, cuts the Poisson model's residual deviance, its counterpart of the residual sum of squares, from 228,041 to 99,375. The chapter built its model to show how Poisson regression handles counts, and a plot of predictions against averages is how to find what such a model misses.
+
+## Summary
+
+This tutorial covered Chapter 4, "Classification," of [*An Introduction to Statistical Learning, with Applications in R*](https://www.statlearning.com) (2nd edition) by Gareth James, Daniela Witten, Trevor Hastie, and Robert Tibshirani. You have learned how logistic regression, linear and quadratic discriminant analysis, and naive Bayes estimate the probability that an observation falls in each class, how a confusion matrix and an ROC curve judge a classifier, and how Poisson regression models counts, using simulated credit card defaults and a year of hourly bike rentals in Washington, DC.
+
+For the full technical treatment of these classifiers, read Chapter 4, "Linear Methods for Classification," of [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which its authors offer free. For both years of the bike data, with daily as well as hourly counts, see the [Bike Sharing Dataset](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset) at the UCI Machine Learning Repository.
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/classification/blob/main/analysis.qmd
+```
+
+###
+
+Linear, logistic, and Poisson regression are all *generalized linear models*: each assumes a distribution for the response (normal, Bernoulli, or Poisson) and links its mean to a linear function of the predictors, through $\eta(\mu) = \mu$, $\eta(\mu) = \log(\mu / (1 - \mu))$, or $\eta(\mu) = \log(\mu)$. Gamma and negative binomial regression belong to the same family, and the second is a common choice for overdispersed counts like the bike data.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/classification/
+```
+
+###
+
+K-nearest neighbors, which this tutorial did not fit, assumes nothing about the shape of the decision boundary, so it can beat every method here when the boundary is very curved, but only with many observations for each predictor. Choosing its $K$, and measuring any classifier on data it has not seen, is the work of Chapter 5, on resampling methods.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "classification")
+```
