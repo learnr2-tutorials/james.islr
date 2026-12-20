@@ -20,6 +20,11 @@ and submit evidence of each step.
   unsupervised learning, regression and classification, notation, the
   Wage and Smarket data
 
+- **Resampling Methods** (resampling-methods): Chapter 5 — validation
+  set approach, LOOCV and its leverage shortcut, k-fold
+  cross-validation, the bootstrap for a portfolio weight and for
+  regression standard errors
+
 ## Running Tutorials
 
 To run a tutorial, use:

@@ -162,6 +162,14 @@ each tutorial’s findings when it is pushed.
   all five years; 2005 had 56.0% up days. NCI60 appears only in a drop.
   Chapter 4 may still fit and compare classifiers on Smarket, and
   Chapter 7 may still fit models to the age curve.
+- **Chapter 5.** Auto: ten random half-splits pick five different best
+  polynomial degrees, while ten runs of 10-fold CV barely move and all
+  pick degree 7, only 0.2 to 0.6 below the quadratic (LOOCV agrees);
+  bootstrap standard errors for the straight line run about a sixth
+  above the formula’s; 100 bootstrap quadratic fits agree within 1 mpg
+  at 100 horsepower, spread over 4 mpg at the ends, and all turn upward
+  between 178 and 205 horsepower. Portfolio: α̂ = 0.576, bootstrap SE
+  0.0898 (seed 7).
 
 ## Departures from the guide
 

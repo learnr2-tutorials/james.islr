@@ -67,3 +67,14 @@ Each is listed here when it is added.
   separate band above \$250,000 at every age from 26 to 66. The Smarket
   topic finds that in every year from 2001 to 2005 the S&P 500 rose more
   often after a down day than after an up day.
+- *Resampling Methods* (“resampling-methods”). Chapter 5: the validation
+  set approach, leave-one-out and k-fold cross-validation, and the
+  bootstrap, using polynomial fits of mpg on horsepower in `Auto` and
+  the simulated `Portfolio` returns. The cross-validation topic finds
+  that ten random half-splits disagree by several units of MSE and pick
+  five different best degrees, while ten runs of 10-fold CV barely move
+  and all pick degree 7, only 0.2 to 0.6 below the quadratic. The
+  bootstrap topic finds that 100 bootstrap quadratic fits agree within
+  about 1 mpg near 100 horsepower but spread over 4 mpg at both ends,
+  where cars are few, and that all of them turn upward near 190
+  horsepower.
